@@ -1,6 +1,8 @@
 import './styles/main.css';
+import './styles/slots.css';
 import { db, STORES } from './services/db.js';
 import { isNativePlatform, getPlatformName } from './services/platform.js';
+import { todayView } from './views/todayView.js';
 
 const TABS = [
   { id: 'today', label: 'Today', icon: '☀️' },
@@ -17,22 +19,6 @@ const state = {
   dbError: null,
   counts: {}
 };
-
-function getGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
-function getFormattedDate() {
-  return new Date().toLocaleDateString(undefined, {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  });
-}
 
 function showToast(message) {
   const el = document.getElementById('toast');
@@ -57,39 +43,18 @@ async function refreshCounts() {
   }
 }
 
+function switchTab(tabId) {
+  state.activeTab = tabId;
+  if (tabId === 'today') {
+    todayView.resetToList();
+  }
+  render();
+}
+
 function renderTabContent() {
   switch (state.activeTab) {
     case 'today':
-      return `
-        <section class="hero-card">
-          <div class="hero-greeting">${getGreeting()}, friend</div>
-          <div class="hero-date">${getFormattedDate()}</div>
-        </section>
-
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">Today's Schedule</h2>
-            <span class="badge-ok">${state.counts.slots ?? 0} slots</span>
-          </div>
-          <p class="muted">
-            Your daily timeline, custom slots, and reminders will live here in
-            <strong>Task 1.2</strong>. Every slot is completely customizable
-            (Wake up, Pray, Read the Bible, Exercise, Study, and more).
-          </p>
-        </section>
-
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">Task 1.1 Check</h2>
-            <span class="badge-ok">${state.dbReady ? 'Offline DB Ready' : 'DB Error'}</span>
-          </div>
-          <p class="muted">
-            All 7 local tables are active in your browser. Open the
-            <strong>More</strong> tab to inspect table counts and run a quick
-            offline save test.
-          </p>
-        </section>
-      `;
+      return todayView.render();
 
     case 'diary':
       return `
@@ -99,7 +64,7 @@ function renderTabContent() {
             <span class="badge-ok">${state.counts.diary_entries ?? 0} entries</span>
           </div>
           <p class="muted">
-            Coming in <strong>Task 1.3</strong>: your realistic page-flip diary
+            Coming next in <strong>Task 1.3</strong>: your realistic page-flip diary
             book, marked-date calendar picker, keyword search with highlights,
             and daily reflection form.
           </p>
@@ -159,14 +124,6 @@ function renderTabContent() {
           </p>
           ${state.dbError ? `<p style="color:var(--danger);margin-top:8px;">${state.dbError}</p>` : ''}
           <div class="status-grid">${storeCards}</div>
-          <div class="btn-row">
-            <button id="btn-test-save" class="btn btn-primary">
-              + Test Local Save (Slots)
-            </button>
-            <button id="btn-clear-test" class="btn btn-soft">
-              Clear Test Slots
-            </button>
-          </div>
         </section>
 
         <section class="card">
@@ -226,7 +183,7 @@ function render() {
           ${renderNavButtons()}
         </aside>
 
-        <main class="main-content">
+        <main id="main-content" class="main-content">
           ${renderTabContent()}
         </main>
       </div>
@@ -239,15 +196,10 @@ function render() {
     </div>
   `;
 
-  // Tab switching
   app.querySelectorAll('[data-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.activeTab = btn.dataset.tab;
-      render();
-    });
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  // Desktop sidebar collapse toggle
   const toggleBtn = document.getElementById('sidebar-toggle');
   if (toggleBtn) {
     toggleBtn.addEventListener('click', () => {
@@ -256,39 +208,20 @@ function render() {
     });
   }
 
-  // Offline DB test buttons
-  const testSaveBtn = document.getElementById('btn-test-save');
-  if (testSaveBtn) {
-    testSaveBtn.addEventListener('click', async () => {
-      await db.put(STORES.SLOTS, {
-        id: db.generateId('slot'),
-        name: 'Sample Prayer Slot',
-        startTime: '06:00',
-        endTime: '06:30',
-        repeatDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-        notes: 'Test entry saved offline.',
-        flags: { alarm: false, diary: true, timer: false },
-        createdAt: new Date().toISOString()
-      });
-      await refreshCounts();
-      render();
-      showToast('Saved locally! Refresh the page to verify it stays.');
-    });
-  }
-
-  const clearBtn = document.getElementById('btn-clear-test');
-  if (clearBtn) {
-    clearBtn.addEventListener('click', async () => {
-      await db.clear(STORES.SLOTS);
-      await refreshCounts();
-      render();
-      showToast('Cleared test slots.');
+  const mainEl = document.getElementById('main-content');
+  if (state.activeTab === 'today' && mainEl) {
+    todayView.bindEvents(mainEl, {
+      rerender: render,
+      showToast,
+      switchTab,
+      refreshCounts
     });
   }
 }
 
 async function init() {
   await refreshCounts();
+  await todayView.load();
   render();
 }
 

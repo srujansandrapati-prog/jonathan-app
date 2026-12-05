@@ -611,6 +611,7 @@
   <script src="./timer.js?v=1.4"></script>
   <script src="./media.js?v=1.6.1"></script>
   <script src="./word.js?v=2.0"></script>
+  <script src="./tools.js?v=2.1"></script>
 
   <script>
     /* ============================================================
@@ -630,7 +631,7 @@
     /* ============================================================
        1. PLATFORM & LOCAL DATABASE LAYER (7 TABLES - READY FOR SQLITE)
        ============================================================ */
-    const APP_VERSION = 'v2.0';
+    const APP_VERSION = 'v2.1';
     const NAV_STATE_KEY = 'jonathan_nav_state_v1';
     const DB_NAME = 'jonathan_local_db';
     const DB_VERSION = 1;
@@ -1257,7 +1258,10 @@
                   Challenge: <strong>${challengeNames[slot.alarmConfig?.challenge] || 'Math Problems'}</strong> •
                   Difficulty: <strong style="text-transform:capitalize;">${escapeHtml(slot.alarmConfig?.difficulty || 'medium')}</strong>
                 </p>
-                <p class="muted" style="margin-top:6px;font-size:0.82rem;">Native loud alarm over lock screen activates in Phase 4 (Android build).</p>
+                <p class="muted" style="margin-top:6px;font-size:0.82rem;">Native lock-screen wake-up alarm connects in Phase 4 (Android build). Test your challenge below:</p>
+                <div class="btn-row">
+                  <button type="button" id="btn-slot-test-alarm" class="btn btn-primary">🔔 Test Alarm Challenge</button>
+                </div>
               </section>`
             : ''
         }
@@ -1283,7 +1287,7 @@
       const subNav = `
         <div class="sub-tabs-bar">
           <button type="button" class="sub-tab-btn ${appState.moreSubView === 'history' ? 'active' : ''}" data-more-sub="history">⏱️ Timer History</button>
-          <button type="button" class="sub-tab-btn ${appState.moreSubView === 'system' ? 'active' : ''}" data-more-sub="system">⚙️ System &amp; Storage</button>
+          <button type="button" class="sub-tab-btn ${appState.moreSubView === 'system' ? 'active' : ''}" data-more-sub="system">⚙️ System &amp; Backup</button>
         </div>
       `;
 
@@ -1316,10 +1320,11 @@
             <div class="status-grid">${storeCards}</div>
           </section>
 
-          <section class="card">
-            <div class="card-header"><h2 class="card-title">Coming Soon Here</h2></div>
-            <p class="muted">Single-file Backup Export &amp; Import (Task 5.1) and Android Alarm &amp; Notification packaging (Phases 3 &amp; 4).</p>
-          </section>
+          ${
+            window.JonathanModules?.tools
+              ? window.JonathanModules.tools.renderSystemTools(ctx)
+              : `<section class="card"><p class="muted">Make sure <code>tools.js</code> is saved next to <code>index.html</code>.</p></section>`
+          }
         `
       );
     }
@@ -1604,6 +1609,23 @@
         openDiaryBtn.addEventListener('click', () => switchTab('diary'));
       }
 
+      const testAlarmBtn = container.querySelector('#btn-slot-test-alarm');
+      if (testAlarmBtn) {
+        testAlarmBtn.addEventListener('click', () => {
+          const slot = todayState.slots.find((s) => s.id === todayState.activeSlotId);
+          if (slot && window.JonathanModules?.tools?.launchAlarmChallenge) {
+            window.JonathanModules.tools.launchAlarmChallenge(
+              {
+                slotName: slot.name,
+                challenge: slot.alarmConfig?.challenge || 'math',
+                difficulty: slot.alarmConfig?.difficulty || 'medium'
+              },
+              getModuleContext()
+            );
+          }
+        });
+      }
+
       // Bind Timer & Media Widgets inside Slot Detail
       if (todayState.mode === 'detail') {
         const slot = todayState.slots.find((s) => s.id === todayState.activeSlotId);
@@ -1712,6 +1734,8 @@
         });
         if (appState.moreSubView === 'history' && window.JonathanModules?.timer) {
           window.JonathanModules.timer.bindHistory(mainEl, ctx);
+        } else if (appState.moreSubView === 'system' && window.JonathanModules?.tools) {
+          window.JonathanModules.tools.bindSystemTools(mainEl, ctx);
         }
       }
     }
@@ -1728,4 +1752,4 @@
     })();
   </script>
 </body>
-</html>
+  </html>

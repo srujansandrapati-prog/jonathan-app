@@ -1,5 +1,5 @@
 /* ============================================================
-   JONATHAN — TASKS 1.5 & 1.6:
+   JONATHAN — TASKS 1.5 & 1.6 (VERIFIED):
    PERSISTENT BACKGROUND AUDIO ENGINE, LOCAL MEDIA LIBRARY,
    SLOT ATTACHMENTS & FULL-SCREEN FOCUS MODE
    ============================================================ */
@@ -9,16 +9,16 @@
   const ACTIVE_TIMER_KEY = 'jonathan_active_timer_v1';
 
   const MEDIA_STYLES = `
-    /* Extra bottom padding when persistent mini-player is visible */
+    /* Reserve bottom space when persistent mini-player dock is open */
     body.has-audio-dock .main-content {
-      padding-bottom: calc(var(--nav-height) + 106px + env(safe-area-inset-bottom)) !important;
+      padding-bottom: calc(var(--nav-height) + 110px + env(safe-area-inset-bottom)) !important;
     }
 
     body.has-audio-dock .toast {
-      bottom: calc(var(--nav-height) + 92px + env(safe-area-inset-bottom));
+      bottom: calc(var(--nav-height) + 96px + env(safe-area-inset-bottom));
     }
 
-    /* Persistent Audio Mini-Player Dock (lives outside #app so tab switches never stop music) */
+    /* Persistent Audio Mini-Player Dock (mounted on body, outside #app) */
     .audio-dock {
       position: fixed;
       left: 0;
@@ -73,7 +73,7 @@
 
     .audio-dock-sub {
       font-size: 0.72rem;
-      color: rgba(255, 255, 255, 0.75);
+      color: rgba(255, 255, 255, 0.78);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
@@ -133,11 +133,11 @@
       }
 
       body.has-audio-dock .main-content {
-        padding-bottom: 110px !important;
+        padding-bottom: 112px !important;
       }
 
       body.has-audio-dock .toast {
-        bottom: 110px;
+        bottom: 112px;
       }
     }
 
@@ -256,7 +256,7 @@
       margin-bottom: 10px;
     }
 
-    /* Persistent Song Trigger Bar inside Cards */
+    /* Persistent Song Row inside Cards */
     .song-play-row {
       display: flex;
       align-items: center;
@@ -301,16 +301,33 @@
       margin-bottom: 14px;
     }
 
-    .media-file-input {
-      width: 100%;
-      margin-top: 8px;
-      font-size: 0.85rem;
+    .media-pick-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 10px;
+      padding: 9px 16px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .media-file-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
     }
 
     .media-storage-note {
       font-size: 0.78rem;
       color: var(--text-muted);
-      margin-top: 6px;
+      margin-top: 8px;
     }
 
     .attach-picker-box {
@@ -659,9 +676,9 @@
   function detectMediaType(file) {
     const mime = (file?.type || '').toLowerCase();
     const name = (file?.name || '').toLowerCase();
-    if (mime.startsWith('image/') || /\.(jpg|jpeg|png|gif|webp|bmp|heic)$/.test(name)) return 'photo';
+    if (mime.startsWith('image/') || /\.(jpg|jpeg|png|gif|webp|bmp|heic|avif)$/.test(name)) return 'photo';
     if (mime.startsWith('video/') || /\.(mp4|webm|mov|mkv|3gp|m4v)$/.test(name)) return 'video';
-    if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|opus)$/.test(name)) return 'song';
+    if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|flac|opus|amr|3ga|wma)$/.test(name)) return 'song';
     return 'photo';
   }
 
@@ -675,11 +692,19 @@
     return { icon: '🖼️', label: 'Photo', cls: 'media-type-photo' };
   }
 
+  function notifyUser(msg) {
+    if (latestCtx && typeof latestCtx.showToast === 'function') {
+      latestCtx.showToast(msg);
+    }
+  }
+
   /* ============================================================
      2. PERSISTENT GLOBAL AUDIO ENGINE (NEVER STOPS ON TAB CHANGE)
      ============================================================ */
   const audioEl = new Audio();
   audioEl.preload = 'metadata';
+
+  let latestCtx = null;
 
   const audioState = {
     queue: [],
@@ -704,6 +729,25 @@
       navigator.mediaSession.setActionHandler('previoustrack', () => JonathanAudio.prev());
       navigator.mediaSession.setActionHandler('nexttrack', () => JonathanAudio.next());
     } catch (_) {}
+  }
+
+  function bindSeekSlider(slider) {
+    if (!slider) return;
+    const stopSeeking = () => {
+      audioState.seeking = false;
+    };
+    slider.addEventListener('pointerdown', () => { audioState.seeking = true; });
+    slider.addEventListener('touchstart', () => { audioState.seeking = true; }, { passive: true });
+    slider.addEventListener('input', () => {
+      audioState.seeking = true;
+      if (audioEl.duration && isFinite(audioEl.duration)) {
+        audioEl.currentTime = (Number(slider.value) / 100) * audioEl.duration;
+      }
+    });
+    slider.addEventListener('change', stopSeeking);
+    slider.addEventListener('pointerup', stopSeeking);
+    slider.addEventListener('touchend', stopSeeking, { passive: true });
+    slider.addEventListener('pointercancel', stopSeeking);
   }
 
   function ensureAudioDock() {
@@ -742,20 +786,33 @@
     dock.querySelector('[data-dock-next]').addEventListener('click', () => JonathanAudio.next());
     dock.querySelector('[data-dock-loop]').addEventListener('click', () => JonathanAudio.cycleLoop());
     dock.querySelector('[data-dock-close]').addEventListener('click', () => JonathanAudio.stopAndHide());
-
-    const slider = dock.querySelector('[data-dock-seek]');
-    slider.addEventListener('input', () => {
-      audioState.seeking = true;
-      if (audioEl.duration && isFinite(audioEl.duration)) {
-        audioEl.currentTime = (Number(slider.value) / 100) * audioEl.duration;
-      }
-    });
-    slider.addEventListener('change', () => {
-      audioState.seeking = false;
-    });
+    bindSeekSlider(dock.querySelector('[data-dock-seek]'));
 
     audioState.dockEl = dock;
     return dock;
+  }
+
+  function syncAudioTimeOnly() {
+    const item = audioState.currentItem;
+    if (!item) return;
+    const cur = audioEl.currentTime || 0;
+    const dur = isFinite(audioEl.duration) ? audioEl.duration : 0;
+    const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
+    const timeText = `${formatMmSs(cur)} / ${formatMmSs(dur)}`;
+
+    if (audioState.dockEl) {
+      const tEl = audioState.dockEl.querySelector('[data-dock-time]');
+      const sEl = audioState.dockEl.querySelector('[data-dock-seek]');
+      if (tEl) tEl.textContent = timeText;
+      if (sEl && !audioState.seeking) sEl.value = String(pct);
+    }
+
+    if (focusState.isOpen && focusState.overlayEl) {
+      const fTime = focusState.overlayEl.querySelector('[data-focus-audio-time]');
+      const fSeek = focusState.overlayEl.querySelector('[data-focus-audio-seek]');
+      if (fTime) fTime.textContent = timeText;
+      if (fSeek && !audioState.seeking) fSeek.value = String(pct);
+    }
   }
 
   function syncAllAudioUIs() {
@@ -763,31 +820,23 @@
     const item = audioState.currentItem;
     const isFocusOpen = focusState.isOpen;
 
-    // Show mini-player dock whenever a song is loaded AND Focus Mode isn't covering the screen
     const showDock = Boolean(item) && !isFocusOpen;
     dock.classList.toggle('visible', showDock);
     document.body.classList.toggle('has-audio-dock', showDock);
 
-    const cur = audioEl.currentTime || 0;
-    const dur = isFinite(audioEl.duration) ? audioEl.duration : 0;
-    const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
-    const timeText = `${formatMmSs(cur)} / ${formatMmSs(dur)}`;
     const playIcon = audioState.isPlaying ? '⏸' : '▶';
     const loopIcon = audioState.loopMode === 'one' ? '🔂' : '🔁';
     const loopActive = audioState.loopMode !== 'off';
 
     if (item) {
       dock.querySelector('[data-dock-title]').textContent = item.title || 'Song';
-      dock.querySelector('[data-dock-time]').textContent = timeText;
       dock.querySelector('[data-dock-toggle]').textContent = playIcon;
       const loopBtn = dock.querySelector('[data-dock-loop]');
       loopBtn.textContent = loopIcon;
       loopBtn.classList.toggle('active-loop', loopActive);
-      const slider = dock.querySelector('[data-dock-seek]');
-      if (!audioState.seeking) slider.value = String(pct);
     }
 
-    // Sync any inline song buttons inside Media Library / Slot Detail
+    // Sync inline song buttons inside Media Library or Slot Detail
     document.querySelectorAll('[data-song-row-id]').forEach((row) => {
       const id = row.dataset.songRowId;
       const isThis = Boolean(item && item.id === id);
@@ -804,26 +853,24 @@
       }
     });
 
-    // Sync Focus Mode audio controls if Focus Mode is open
+    // Sync Focus Mode audio controls
     if (isFocusOpen && focusState.overlayEl) {
       const fTitle = focusState.overlayEl.querySelector('[data-focus-audio-title]');
-      const fTime = focusState.overlayEl.querySelector('[data-focus-audio-time]');
       const fToggle = focusState.overlayEl.querySelector('[data-focus-audio-toggle]');
       const fLoop = focusState.overlayEl.querySelector('[data-focus-audio-loop]');
-      const fSeek = focusState.overlayEl.querySelector('[data-focus-audio-seek]');
-      if (fTitle) fTitle.textContent = item ? item.title : 'Select a song below to play';
-      if (fTime) fTime.textContent = item ? timeText : '0:00 / 0:00';
+      if (fTitle) fTitle.textContent = item ? item.title : 'Tap a song above to play';
       if (fToggle) fToggle.textContent = playIcon;
       if (fLoop) {
         fLoop.textContent = loopIcon;
         fLoop.classList.toggle('active-loop', loopActive);
       }
-      if (fSeek && !audioState.seeking) fSeek.value = String(pct);
 
       focusState.overlayEl.querySelectorAll('[data-focus-pick-song]').forEach((pill) => {
         pill.classList.toggle('active', Boolean(item && pill.dataset.focusPickSong === item.id));
       });
     }
+
+    syncAudioTimeOnly();
   }
 
   audioEl.addEventListener('play', () => {
@@ -836,12 +883,13 @@
     syncAllAudioUIs();
   });
 
-  audioEl.addEventListener('timeupdate', () => {
-    syncAllAudioUIs();
-  });
+  audioEl.addEventListener('timeupdate', syncAudioTimeOnly);
+  audioEl.addEventListener('loadedmetadata', syncAudioTimeOnly);
 
-  audioEl.addEventListener('loadedmetadata', () => {
+  audioEl.addEventListener('error', () => {
+    audioState.isPlaying = false;
     syncAllAudioUIs();
+    notifyUser('Could not play this audio file. Try re-adding it in Media.');
   });
 
   audioEl.addEventListener('ended', () => {
@@ -869,6 +917,17 @@
     syncAllAudioUIs();
   });
 
+  function startAudioPlayback() {
+    const p = audioEl.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        audioState.isPlaying = false;
+        syncAllAudioUIs();
+        notifyUser('Tap Play again to start audio.');
+      });
+    }
+  }
+
   const JonathanAudio = {
     getCurrentItem() {
       return audioState.currentItem;
@@ -885,9 +944,14 @@
           ? queueList.filter((m) => m.type === 'song')
           : [item];
 
-      // If clicking the exact same song, just toggle play/pause
       if (audioState.currentItem && audioState.currentItem.id === item.id) {
         this.togglePlay();
+        return;
+      }
+
+      const url = getMediaUrl(item);
+      if (!url) {
+        notifyUser('Song file data is missing. Try re-adding it.');
         return;
       }
 
@@ -895,12 +959,8 @@
       audioState.currentIndex = Math.max(0, songsQueue.findIndex((s) => s.id === item.id));
       audioState.currentItem = item;
 
-      const url = getMediaUrl(item);
-      if (!url) return;
-
       audioEl.src = url;
-      audioEl.load();
-      audioEl.play().catch(() => {});
+      startAudioPlayback();
       updateMediaSessionMetadata(item);
       syncAllAudioUIs();
     },
@@ -909,13 +969,13 @@
       if (!audioState.queue.length) return;
       const safeIdx = ((index % audioState.queue.length) + audioState.queue.length) % audioState.queue.length;
       const item = audioState.queue[safeIdx];
-      audioState.currentIndex = safeIdx;
-      audioState.currentItem = item;
       const url = getMediaUrl(item);
       if (!url) return;
+
+      audioState.currentIndex = safeIdx;
+      audioState.currentItem = item;
       audioEl.src = url;
-      audioEl.load();
-      audioEl.play().catch(() => {});
+      startAudioPlayback();
       updateMediaSessionMetadata(item);
       syncAllAudioUIs();
     },
@@ -923,7 +983,7 @@
     togglePlay() {
       if (!audioState.currentItem) return;
       if (audioEl.paused) {
-        audioEl.play().catch(() => {});
+        startAudioPlayback();
       } else {
         audioEl.pause();
       }
@@ -982,6 +1042,7 @@
     videoLoop: true,
     confirmDiscard: false,
     showLibrarySongs: false,
+    pushedHistory: false,
     wakeLock: null,
     tickHandle: null
   };
@@ -1021,6 +1082,14 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && focusState.isOpen) {
       requestWakeLock();
+    }
+  });
+
+  // Pressing Android's Back button closes Focus Mode cleanly instead of leaving the app
+  window.addEventListener('popstate', () => {
+    if (focusState.isOpen) {
+      focusState.pushedHistory = false;
+      closeFocusMode(true);
     }
   });
 
@@ -1065,8 +1134,78 @@
     });
   }
 
+  function getCurrentFocusSlot() {
+    const ctx = focusState.ctx || latestCtx;
+    if (!ctx) return null;
+    return (ctx.slots || []).find((s) => s.id === focusState.slotId) || null;
+  }
+
+  /* Updates ONLY the timer card inside Focus Mode so playing videos are never reset */
+  function updateFocusTimerCard() {
+    if (!focusState.isOpen || !focusState.overlayEl) return;
+    const timerBox = focusState.overlayEl.querySelector('#focus-timer-container');
+    const slot = getCurrentFocusSlot();
+    const ctx = focusState.ctx || latestCtx;
+    if (!timerBox || !slot || !ctx) return;
+
+    const activeTimer = readActiveTimer();
+    const isThisRunning = Boolean(activeTimer && activeTimer.slotId === slot.id);
+    const isOtherRunning = Boolean(activeTimer && activeTimer.slotId !== slot.id);
+    const elapsedSec = isThisRunning
+      ? Math.max(0, Math.floor((Date.now() - activeTimer.startedAt) / 1000))
+      : 0;
+
+    timerBox.innerHTML = `
+      <div id="focus-clock-display" class="focus-clock ${isThisRunning ? 'running' : ''}">
+        ${formatHhMmSs(elapsedSec)}
+      </div>
+      <div class="focus-clock-sub">
+        ${
+          isThisRunning
+            ? 'Session running • exiting Focus Mode keeps your timer &amp; music going'
+            : isOtherRunning
+            ? `Another timer is active: ${ctx.escapeHtml(activeTimer.slotName)}`
+            : 'Tap Start Session to track this focus block'
+        }
+      </div>
+      <div class="focus-timer-btns">
+        ${
+          isThisRunning
+            ? `
+              <button type="button" class="focus-btn-stop" id="focus-stop-timer">⏹ Stop &amp; Save</button>
+              ${
+                focusState.confirmDiscard
+                  ? '<button type="button" class="focus-btn-ghost" id="focus-confirm-discard">Tap to Discard</button>'
+                  : '<button type="button" class="focus-btn-ghost" id="focus-discard-timer">Discard</button>'
+              }
+            `
+            : isOtherRunning
+            ? `<button type="button" class="focus-btn-start" id="focus-start-timer">▶ Switch Timer to This Slot</button>`
+            : `<button type="button" class="focus-btn-start" id="focus-start-timer">▶ Start Session</button>`
+        }
+      </div>
+    `;
+
+    const startBtn = timerBox.querySelector('#focus-start-timer');
+    if (startBtn) startBtn.addEventListener('click', () => focusStartTimer(slot));
+
+    const stopBtn = timerBox.querySelector('#focus-stop-timer');
+    if (stopBtn) stopBtn.addEventListener('click', () => focusStopAndSaveTimer(false));
+
+    const discardBtn = timerBox.querySelector('#focus-discard-timer');
+    if (discardBtn) {
+      discardBtn.addEventListener('click', () => {
+        focusState.confirmDiscard = true;
+        updateFocusTimerCard();
+      });
+    }
+
+    const confirmDiscardBtn = timerBox.querySelector('#focus-confirm-discard');
+    if (confirmDiscardBtn) confirmDiscardBtn.addEventListener('click', focusDiscardTimer);
+  }
+
   async function focusStartTimer(slot) {
-    const ctx = focusState.ctx;
+    const ctx = focusState.ctx || latestCtx;
     if (!ctx || !slot) return;
     const existing = readActiveTimer();
     if (existing && existing.slotId !== slot.id) {
@@ -1080,12 +1219,12 @@
     focusState.confirmDiscard = false;
     await ctx.refreshData();
     ctx.rerender();
-    renderFocusOverlay();
+    updateFocusTimerCard();
     ctx.showToast(`Focus timer started for ${slot.name}`);
   }
 
   async function focusStopAndSaveTimer(silent = false) {
-    const ctx = focusState.ctx;
+    const ctx = focusState.ctx || latestCtx;
     const active = readActiveTimer();
     if (!ctx || !active) return;
 
@@ -1109,14 +1248,14 @@
     await ctx.db.put(ctx.STORES.TIMER_SESSIONS, record);
     await ctx.refreshData();
     ctx.rerender();
-    if (focusState.isOpen) renderFocusOverlay();
+    updateFocusTimerCard();
     if (!silent) {
       ctx.showToast(`Session saved (${formatHhMmSs(duration)})`);
     }
   }
 
   async function focusDiscardTimer() {
-    const ctx = focusState.ctx;
+    const ctx = focusState.ctx || latestCtx;
     writeActiveTimer(null);
     focusState.confirmDiscard = false;
     if (ctx) {
@@ -1124,15 +1263,197 @@
       ctx.rerender();
       ctx.showToast('Timer discarded.');
     }
-    if (focusState.isOpen) renderFocusOverlay();
+    updateFocusTimerCard();
+  }
+
+  function renderFocusMusicDeck(slotSongs, allLibrarySongs, ctx) {
+    const musicContainer = focusState.overlayEl?.querySelector('#focus-music-container');
+    if (!musicContainer) return;
+
+    const displayedSongs =
+      slotSongs.length > 0 && !focusState.showLibrarySongs ? slotSongs : allLibrarySongs;
+    const curSong = audioState.currentItem;
+
+    if (displayedSongs.length === 0 && !curSong) {
+      musicContainer.innerHTML = `
+        <div class="focus-music-inner" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <span style="font-size:0.8rem;color:#94a3b8;">🎵 Add songs in the Media tab to play background music here.</span>
+        </div>
+      `;
+      return;
+    }
+
+    musicContainer.innerHTML = `
+      <div class="focus-music-inner">
+        ${
+          displayedSongs.length > 0
+            ? `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                 <span style="font-size:0.72rem;font-weight:700;color:#93c5fd;text-transform:uppercase;letter-spacing:0.04em;">
+                   ${slotSongs.length > 0 && !focusState.showLibrarySongs ? `Slot Music (${slotSongs.length})` : `All Songs (${allLibrarySongs.length})`}
+                 </span>
+                 ${
+                   slotSongs.length > 0 && allLibrarySongs.length > slotSongs.length
+                     ? `<button type="button" id="focus-toggle-song-scope" style="font-size:0.72rem;color:#fde68a;font-weight:600;">
+                          ${focusState.showLibrarySongs ? 'Show Slot Songs' : 'Show All Library Songs'}
+                        </button>`
+                     : ''
+                 }
+               </div>
+               <div class="focus-track-pills">
+                 ${displayedSongs
+                   .map(
+                     (song) => `<button type="button" class="focus-track-pill ${curSong && curSong.id === song.id ? 'active' : ''}" data-focus-pick-song="${song.id}">🎵 ${ctx.escapeHtml(song.title)}</button>`
+                   )
+                   .join('')}
+               </div>`
+            : ''
+        }
+
+        <div class="audio-dock-top">
+          <div class="audio-dock-meta">
+            <div class="audio-dock-icon">🎵</div>
+            <div style="min-width:0;">
+              <div class="audio-dock-title" data-focus-audio-title>${curSong ? ctx.escapeHtml(curSong.title) : 'Tap a song above to play'}</div>
+              <div class="audio-dock-sub" data-focus-audio-time>0:00 / 0:00</div>
+            </div>
+          </div>
+          <div class="audio-dock-controls">
+            <button type="button" class="audio-ctrl-btn" data-focus-audio-prev aria-label="Previous">⏮</button>
+            <button type="button" class="audio-ctrl-btn primary" data-focus-audio-toggle aria-label="Play or Pause">${audioState.isPlaying ? '⏸' : '▶'}</button>
+            <button type="button" class="audio-ctrl-btn" data-focus-audio-next aria-label="Next">⏭</button>
+            <button type="button" class="audio-ctrl-btn ${audioState.loopMode !== 'off' ? 'active-loop' : ''}" data-focus-audio-loop aria-label="Loop">${audioState.loopMode === 'one' ? '🔂' : '🔁'}</button>
+          </div>
+        </div>
+        <div class="audio-seek-row">
+          <input type="range" class="audio-seek-slider" data-focus-audio-seek min="0" max="100" value="0" step="0.5" aria-label="Seek audio" />
+        </div>
+      </div>
+    `;
+
+    const scopeBtn = musicContainer.querySelector('#focus-toggle-song-scope');
+    if (scopeBtn) {
+      scopeBtn.addEventListener('click', () => {
+        focusState.showLibrarySongs = !focusState.showLibrarySongs;
+        renderFocusMusicDeck(slotSongs, allLibrarySongs, ctx);
+      });
+    }
+
+    musicContainer.querySelectorAll('[data-focus-pick-song]').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        const song = displayedSongs.find((s) => s.id === pill.dataset.focusPickSong);
+        if (song) JonathanAudio.playSong(song, displayedSongs);
+      });
+    });
+
+    const fPrev = musicContainer.querySelector('[data-focus-audio-prev]');
+    const fToggle = musicContainer.querySelector('[data-focus-audio-toggle]');
+    const fNext = musicContainer.querySelector('[data-focus-audio-next]');
+    const fLoop = musicContainer.querySelector('[data-focus-audio-loop]');
+    const fSeek = musicContainer.querySelector('[data-focus-audio-seek]');
+
+    if (fPrev) fPrev.addEventListener('click', () => JonathanAudio.prev());
+    if (fNext) fNext.addEventListener('click', () => JonathanAudio.next());
+    if (fLoop) fLoop.addEventListener('click', () => JonathanAudio.cycleLoop());
+    if (fToggle) {
+      fToggle.addEventListener('click', () => {
+        if (!audioState.currentItem && displayedSongs.length > 0) {
+          JonathanAudio.playSong(displayedSongs[0], displayedSongs);
+        } else {
+          JonathanAudio.togglePlay();
+        }
+      });
+    }
+    bindSeekSlider(fSeek);
+    syncAllAudioUIs();
+  }
+
+  function renderFocusVisualStage(visuals, ctx) {
+    const stageContainer = focusState.overlayEl?.querySelector('#focus-visual-container');
+    if (!stageContainer) return;
+
+    if (!visuals.length) {
+      stageContainer.innerHTML = '';
+      return;
+    }
+
+    if (focusState.visualIndex >= visuals.length) focusState.visualIndex = 0;
+    const currentVisual = visuals[focusState.visualIndex];
+    const url = getMediaUrl(currentVisual);
+    const isVideo = currentVisual.type === 'video';
+
+    stageContainer.innerHTML = `
+      <section class="focus-stage-card">
+        <div class="focus-stage-header">
+          <div style="font-size:0.88rem;font-weight:700;color:#ffffff;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            ${isVideo ? '🎬' : '🖼️'} ${ctx.escapeHtml(currentVisual.title)}
+          </div>
+          ${
+            isVideo
+              ? `<button type="button" class="focus-icon-btn" id="focus-toggle-vloop" style="font-size:0.74rem;padding:4px 9px;">
+                   ${focusState.videoLoop ? '🔁 Loop On' : 'Loop Off'}
+                 </button>`
+              : ''
+          }
+        </div>
+
+        <div class="focus-media-frame">
+          ${
+            url
+              ? isVideo
+                ? `<video id="focus-stage-video" src="${url}" controls playsinline ${focusState.videoLoop ? 'loop' : ''}></video>`
+                : `<img src="${url}" alt="${ctx.escapeHtml(currentVisual.title)}" />`
+              : '<span style="color:#94a3b8;font-size:0.85rem;">Media preview unavailable</span>'
+          }
+        </div>
+
+        ${currentVisual.notes ? `<div class="focus-media-caption">${ctx.escapeHtml(currentVisual.notes)}</div>` : ''}
+
+        ${
+          visuals.length > 1
+            ? `<div class="focus-visual-nav">
+                 <button type="button" class="focus-icon-btn" id="focus-vis-prev">‹ Prev</button>
+                 <span style="font-size:0.78rem;color:#cbd5e1;font-weight:600;">${focusState.visualIndex + 1} / ${visuals.length}</span>
+                 <button type="button" class="focus-icon-btn" id="focus-vis-next">Next ›</button>
+               </div>`
+            : ''
+        }
+      </section>
+    `;
+
+    const prevVis = stageContainer.querySelector('#focus-vis-prev');
+    const nextVis = stageContainer.querySelector('#focus-vis-next');
+    if (prevVis) {
+      prevVis.addEventListener('click', () => {
+        pauseFocusVideos();
+        focusState.visualIndex = (focusState.visualIndex - 1 + visuals.length) % visuals.length;
+        renderFocusVisualStage(visuals, ctx);
+      });
+    }
+    if (nextVis) {
+      nextVis.addEventListener('click', () => {
+        pauseFocusVideos();
+        focusState.visualIndex = (focusState.visualIndex + 1) % visuals.length;
+        renderFocusVisualStage(visuals, ctx);
+      });
+    }
+
+    const vLoopBtn = stageContainer.querySelector('#focus-toggle-vloop');
+    if (vLoopBtn) {
+      vLoopBtn.addEventListener('click', () => {
+        focusState.videoLoop = !focusState.videoLoop;
+        const vid = stageContainer.querySelector('#focus-stage-video');
+        if (vid) vid.loop = focusState.videoLoop;
+        vLoopBtn.textContent = focusState.videoLoop ? '🔁 Loop On' : 'Loop Off';
+      });
+    }
   }
 
   function renderFocusOverlay() {
     const overlay = ensureFocusOverlay();
-    const ctx = focusState.ctx;
+    const ctx = focusState.ctx || latestCtx;
     if (!ctx || !focusState.isOpen) return;
 
-    const slot = (ctx.slots || []).find((s) => s.id === focusState.slotId);
+    const slot = getCurrentFocusSlot();
     if (!slot) {
       closeFocusMode();
       return;
@@ -1142,62 +1463,6 @@
     const visuals = attached.filter((m) => m.type === 'photo' || m.type === 'video');
     const slotSongs = attached.filter((m) => m.type === 'song');
     const allLibrarySongs = state.items.filter((m) => m.type === 'song');
-    const displayedSongs =
-      slotSongs.length > 0 && !focusState.showLibrarySongs ? slotSongs : allLibrarySongs;
-
-    if (focusState.visualIndex >= visuals.length) focusState.visualIndex = 0;
-    const currentVisual = visuals[focusState.visualIndex] || null;
-
-    const activeTimer = readActiveTimer();
-    const isThisRunning = Boolean(activeTimer && activeTimer.slotId === slot.id);
-    const isOtherRunning = Boolean(activeTimer && activeTimer.slotId !== slot.id);
-    const elapsedSec = isThisRunning
-      ? Math.max(0, Math.floor((Date.now() - activeTimer.startedAt) / 1000))
-      : 0;
-
-    let visualStageHtml = '';
-    if (currentVisual) {
-      const url = getMediaUrl(currentVisual);
-      const isVideo = currentVisual.type === 'video';
-      visualStageHtml = `
-        <section class="focus-stage-card">
-          <div class="focus-stage-header">
-            <div style="font-size:0.88rem;font-weight:700;color:#ffffff;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-              ${isVideo ? '🎬' : '🖼️'} ${ctx.escapeHtml(currentVisual.title)}
-            </div>
-            ${
-              isVideo
-                ? `<button type="button" class="focus-icon-btn" id="focus-toggle-vloop" style="font-size:0.74rem;padding:4px 9px;">
-                     ${focusState.videoLoop ? '🔁 Loop On' : 'Loop Off'}
-                   </button>`
-                : ''
-            }
-          </div>
-
-          <div class="focus-media-frame">
-            ${
-              url
-                ? isVideo
-                  ? `<video id="focus-stage-video" src="${url}" controls playsinline ${focusState.videoLoop ? 'loop' : ''}></video>`
-                  : `<img src="${url}" alt="${ctx.escapeHtml(currentVisual.title)}" />`
-                : '<span style="color:#94a3b8;font-size:0.85rem;">Media preview unavailable</span>'
-            }
-          </div>
-
-          ${currentVisual.notes ? `<div class="focus-media-caption">${ctx.escapeHtml(currentVisual.notes)}</div>` : ''}
-
-          ${
-            visuals.length > 1
-              ? `<div class="focus-visual-nav">
-                   <button type="button" class="focus-icon-btn" id="focus-vis-prev">‹ Prev</button>
-                   <span style="font-size:0.78rem;color:#cbd5e1;font-weight:600;">${focusState.visualIndex + 1} / ${visuals.length}</span>
-                   <button type="button" class="focus-icon-btn" id="focus-vis-next">Next ›</button>
-                 </div>`
-              : ''
-          }
-        </section>
-      `;
-    }
 
     const notesHtml = slot.notes
       ? `<section class="focus-notes-card">
@@ -1205,63 +1470,6 @@
            <div class="focus-notes-text">${ctx.escapeHtml(slot.notes)}</div>
          </section>`
       : '';
-
-    const curSong = audioState.currentItem;
-    const musicDeckHtml =
-      displayedSongs.length > 0 || curSong
-        ? `
-          <div class="focus-music-dock">
-            <div class="focus-music-inner">
-              ${
-                displayedSongs.length > 0
-                  ? `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-                       <span style="font-size:0.72rem;font-weight:700;color:#93c5fd;text-transform:uppercase;letter-spacing:0.04em;">
-                         ${slotSongs.length > 0 && !focusState.showLibrarySongs ? `Slot Music (${slotSongs.length})` : `All Songs (${allLibrarySongs.length})`}
-                       </span>
-                       ${
-                         slotSongs.length > 0 && allLibrarySongs.length > slotSongs.length
-                           ? `<button type="button" id="focus-toggle-song-scope" style="font-size:0.72rem;color:#fde68a;font-weight:600;">
-                                ${focusState.showLibrarySongs ? 'Show Slot Songs' : 'Show All Library Songs'}
-                              </button>`
-                           : ''
-                       }
-                     </div>
-                     <div class="focus-track-pills">
-                       ${displayedSongs
-                         .map(
-                           (song) => `<button type="button" class="focus-track-pill ${curSong && curSong.id === song.id ? 'active' : ''}" data-focus-pick-song="${song.id}">🎵 ${ctx.escapeHtml(song.title)}</button>`
-                         )
-                         .join('')}
-                     </div>`
-                  : ''
-              }
-
-              <div class="audio-dock-top">
-                <div class="audio-dock-meta">
-                  <div class="audio-dock-icon">🎵</div>
-                  <div style="min-width:0;">
-                    <div class="audio-dock-title" data-focus-audio-title>${curSong ? ctx.escapeHtml(curSong.title) : 'Tap a song above to play'}</div>
-                    <div class="audio-dock-sub" data-focus-audio-time>0:00 / 0:00</div>
-                  </div>
-                </div>
-                <div class="audio-dock-controls">
-                  <button type="button" class="audio-ctrl-btn" data-focus-audio-prev aria-label="Previous">⏮</button>
-                  <button type="button" class="audio-ctrl-btn primary" data-focus-audio-toggle aria-label="Play or Pause">${audioState.isPlaying ? '⏸' : '▶'}</button>
-                  <button type="button" class="audio-ctrl-btn" data-focus-audio-next aria-label="Next">⏭</button>
-                  <button type="button" class="audio-ctrl-btn ${audioState.loopMode !== 'off' ? 'active-loop' : ''}" data-focus-audio-loop aria-label="Loop">${audioState.loopMode === 'one' ? '🔂' : '🔁'}</button>
-                </div>
-              </div>
-              <div class="audio-seek-row">
-                <input type="range" class="audio-seek-slider" data-focus-audio-seek min="0" max="100" value="0" step="0.5" aria-label="Seek audio" />
-              </div>
-            </div>
-          </div>
-        `
-        : `<div class="focus-music-dock">
-             <div class="focus-music-inner" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-               <span style="font-size:0.8rem;color:#94a3b8;">🎵 Add songs in the Media tab to play background music here.</span>
-             </div>
-           </div>`;
 
     overlay.innerHTML = `
       <header class="focus-topbar">
@@ -1276,46 +1484,15 @@
       </header>
 
       <div class="focus-body">
-        <section class="focus-timer-card ${!currentVisual ? 'solo-hero' : ''}">
-          <div id="focus-clock-display" class="focus-clock ${isThisRunning ? 'running' : ''}">
-            ${formatHhMmSs(elapsedSec)}
-          </div>
-          <div class="focus-clock-sub">
-            ${
-              isThisRunning
-                ? 'Session running • exiting Focus Mode will NOT stop your timer or music'
-                : isOtherRunning
-                ? `Another timer is active: ${ctx.escapeHtml(activeTimer.slotName)}`
-                : 'Tap Start Session to track this focus block'
-            }
-          </div>
-          <div class="focus-timer-btns">
-            ${
-              isThisRunning
-                ? `
-                  <button type="button" class="focus-btn-stop" id="focus-stop-timer">⏹ Stop &amp; Save</button>
-                  ${
-                    focusState.confirmDiscard
-                      ? '<button type="button" class="focus-btn-ghost" id="focus-confirm-discard">Tap to Discard</button>'
-                      : '<button type="button" class="focus-btn-ghost" id="focus-discard-timer">Discard</button>'
-                  }
-                `
-                : isOtherRunning
-                ? `<button type="button" class="focus-btn-start" id="focus-start-timer">▶ Switch Timer to This Slot</button>`
-                : `<button type="button" class="focus-btn-start" id="focus-start-timer">▶ Start Session</button>`
-            }
-          </div>
-        </section>
-
-        ${visualStageHtml}
+        <section id="focus-timer-container" class="focus-timer-card ${!visuals.length ? 'solo-hero' : ''}"></section>
+        <div id="focus-visual-container"></div>
         ${notesHtml}
       </div>
 
-      ${musicDeckHtml}
+      <div id="focus-music-container" class="focus-music-dock"></div>
     `;
 
-    // Bind Focus Mode events
-    overlay.querySelector('#focus-exit-btn').addEventListener('click', closeFocusMode);
+    overlay.querySelector('#focus-exit-btn').addEventListener('click', () => closeFocusMode(false));
 
     overlay.querySelector('#focus-fs-btn').addEventListener('click', () => {
       if (!document.fullscreenElement) {
@@ -1327,102 +1504,16 @@
       }
     });
 
-    const startBtn = overlay.querySelector('#focus-start-timer');
-    if (startBtn) startBtn.addEventListener('click', () => focusStartTimer(slot));
-
-    const stopBtn = overlay.querySelector('#focus-stop-timer');
-    if (stopBtn) stopBtn.addEventListener('click', () => focusStopAndSaveTimer(false));
-
-    const discardBtn = overlay.querySelector('#focus-discard-timer');
-    if (discardBtn) {
-      discardBtn.addEventListener('click', () => {
-        focusState.confirmDiscard = true;
-        renderFocusOverlay();
-      });
-    }
-
-    const confirmDiscardBtn = overlay.querySelector('#focus-confirm-discard');
-    if (confirmDiscardBtn) confirmDiscardBtn.addEventListener('click', focusDiscardTimer);
-
-    const prevVis = overlay.querySelector('#focus-vis-prev');
-    const nextVis = overlay.querySelector('#focus-vis-next');
-    if (prevVis) {
-      prevVis.addEventListener('click', () => {
-        pauseFocusVideos();
-        focusState.visualIndex = (focusState.visualIndex - 1 + visuals.length) % visuals.length;
-        renderFocusOverlay();
-      });
-    }
-    if (nextVis) {
-      nextVis.addEventListener('click', () => {
-        pauseFocusVideos();
-        focusState.visualIndex = (focusState.visualIndex + 1) % visuals.length;
-        renderFocusOverlay();
-      });
-    }
-
-    const vLoopBtn = overlay.querySelector('#focus-toggle-vloop');
-    if (vLoopBtn) {
-      vLoopBtn.addEventListener('click', () => {
-        focusState.videoLoop = !focusState.videoLoop;
-        const vid = overlay.querySelector('#focus-stage-video');
-        if (vid) vid.loop = focusState.videoLoop;
-        vLoopBtn.textContent = focusState.videoLoop ? '🔁 Loop On' : 'Loop Off';
-      });
-    }
-
-    const scopeBtn = overlay.querySelector('#focus-toggle-song-scope');
-    if (scopeBtn) {
-      scopeBtn.addEventListener('click', () => {
-        focusState.showLibrarySongs = !focusState.showLibrarySongs;
-        renderFocusOverlay();
-      });
-    }
-
-    overlay.querySelectorAll('[data-focus-pick-song]').forEach((pill) => {
-      pill.addEventListener('click', () => {
-        const song = displayedSongs.find((s) => s.id === pill.dataset.focusPickSong);
-        if (song) JonathanAudio.playSong(song, displayedSongs);
-      });
-    });
-
-    const fPrev = overlay.querySelector('[data-focus-audio-prev]');
-    const fToggle = overlay.querySelector('[data-focus-audio-toggle]');
-    const fNext = overlay.querySelector('[data-focus-audio-next]');
-    const fLoop = overlay.querySelector('[data-focus-audio-loop]');
-    const fSeek = overlay.querySelector('[data-focus-audio-seek]');
-
-    if (fPrev) fPrev.addEventListener('click', () => JonathanAudio.prev());
-    if (fNext) fNext.addEventListener('click', () => JonathanAudio.next());
-    if (fLoop) fLoop.addEventListener('click', () => JonathanAudio.cycleLoop());
-    if (fToggle) {
-      fToggle.addEventListener('click', () => {
-        if (!audioState.currentItem && displayedSongs.length > 0) {
-          JonathanAudio.playSong(displayedSongs[0], displayedSongs);
-        } else {
-          JonathanAudio.togglePlay();
-        }
-      });
-    }
-    if (fSeek) {
-      fSeek.addEventListener('input', () => {
-        audioState.seeking = true;
-        if (audioEl.duration && isFinite(audioEl.duration)) {
-          audioEl.currentTime = (Number(fSeek.value) / 100) * audioEl.duration;
-        }
-      });
-      fSeek.addEventListener('change', () => {
-        audioState.seeking = false;
-      });
-    }
-
-    syncAllAudioUIs();
+    updateFocusTimerCard();
+    renderFocusVisualStage(visuals, ctx);
+    renderFocusMusicDeck(slotSongs, allLibrarySongs, ctx);
   }
 
   function openFocusMode(slotId, ctx) {
+    latestCtx = ctx || latestCtx;
     focusState.isOpen = true;
     focusState.slotId = slotId;
-    focusState.ctx = ctx;
+    focusState.ctx = latestCtx;
     focusState.visualIndex = 0;
     focusState.confirmDiscard = false;
     focusState.showLibrarySongs = false;
@@ -1431,7 +1522,13 @@
     overlay.classList.add('open');
     document.body.style.overflow = 'hidden';
 
-    // Try browser fullscreen gracefully (overlay already fills viewport even if declined)
+    try {
+      if (!focusState.pushedHistory) {
+        history.pushState({ jonathanFocus: true }, '');
+        focusState.pushedHistory = true;
+      }
+    } catch (_) {}
+
     try {
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
         document.documentElement.requestFullscreen().catch(() => {});
@@ -1444,7 +1541,8 @@
     syncAllAudioUIs();
   }
 
-  function closeFocusMode() {
+  function closeFocusMode(fromPopState = false) {
+    if (!focusState.isOpen) return;
     pauseFocusVideos();
     focusState.isOpen = false;
     if (focusState.tickHandle) {
@@ -1463,6 +1561,11 @@
         document.exitFullscreen().catch(() => {});
       }
     } catch (_) {}
+
+    if (!fromPopState && focusState.pushedHistory) {
+      focusState.pushedHistory = false;
+      try { history.back(); } catch (_) {}
+    }
 
     syncAllAudioUIs();
   }
@@ -1495,7 +1598,7 @@
       return `<video class="media-preview-video" src="${url}" controls playsinline preload="metadata"></video>`;
     }
 
-    // Songs use our persistent background audio engine so switching tabs never stops playback
+    // Songs play through the persistent background audio engine
     const isCurrent = Boolean(audioState.currentItem && audioState.currentItem.id === item.id);
     const isPlaying = isCurrent && audioState.isPlaying;
     return `
@@ -1516,7 +1619,7 @@
 
   function renderAddForm(ctx) {
     const fileInfo = state.pendingFile
-      ? `<div class="badge-ok" style="margin-top:8px;">Selected: ${ctx.escapeHtml(state.pendingFile.name)} (${formatBytes(state.pendingFile.size)})</div>`
+      ? `<div class="badge-ok" style="margin-top:10px;">Selected: ${ctx.escapeHtml(state.pendingFile.name)} (${formatBytes(state.pendingFile.size)})</div>`
       : '';
 
     return `
@@ -1529,13 +1632,16 @@
         <div class="media-dropzone">
           <div style="font-size:1.6rem;margin-bottom:4px;">📂</div>
           <div style="font-weight:700;color:var(--primary);font-size:0.94rem;">Pick a photo, video, or song from your phone</div>
+          <label class="media-pick-label" for="media-file-input">
+            ${state.pendingFile ? '🔄 Change File' : '📁 Choose File'}
+          </label>
           <input
             id="media-file-input"
-            class="media-file-input"
+            class="media-file-hidden"
             type="file"
             accept="image/*,video/*,audio/*"
           />
-          ${fileInfo}
+          <div>${fileInfo}</div>
           <div class="media-storage-note">Stored privately on your phone only. Works offline.</div>
         </div>
 
@@ -1570,7 +1676,7 @@
         </div>
 
         <div class="btn-row">
-          <button type="submit" class="btn btn-primary" style="flex:1;">Save to Library</button>
+          <button type="submit" id="btn-media-save-submit" class="btn btn-primary" style="flex:1;">Save to Library</button>
         </div>
       </form>
     `;
@@ -1745,6 +1851,7 @@
   /* ---------- Public Module Interfaces ---------- */
   window.JonathanModules.media = {
     async load(ctx) {
+      latestCtx = ctx;
       injectStyles();
       ensureAudioDock();
       state.items = await ctx.db.getAll(ctx.STORES.MEDIA_LIBRARY);
@@ -1753,12 +1860,14 @@
     },
 
     renderLibrary(ctx) {
+      latestCtx = ctx;
       injectStyles();
       if (state.mode === 'add') return renderAddForm(ctx);
       return renderLibraryList(ctx);
     },
 
     bindLibrary(container, ctx) {
+      latestCtx = ctx;
       if (state.mode === 'add') {
         const cancelBtn = container.querySelector('#btn-media-cancel-add');
         if (cancelBtn) {
@@ -1788,8 +1897,8 @@
               state.draftTitle = titleInput.value;
             }
             if (notesInput) state.draftNotes = notesInput.value;
-            if (file.size > 30 * 1024 * 1024) {
-              ctx.showToast('Large file (>30 MB): browser storage may be limited on web preview.');
+            if (file.size > 35 * 1024 * 1024) {
+              ctx.showToast('Large file (>35 MB): browser storage may be limited on web preview.');
             }
             ctx.rerender();
           });
@@ -1803,11 +1912,24 @@
               ctx.showToast('Please choose a photo, video, or song first.');
               return;
             }
+            const submitBtn = container.querySelector('#btn-media-save-submit');
+            if (submitBtn) {
+              submitBtn.disabled = true;
+              submitBtn.textContent = 'Saving...';
+            }
+
             const title = (titleInput?.value || '').trim() || stripExtension(state.pendingFile.name) || 'Untitled Media';
             const type = typeSelect?.value || detectMediaType(state.pendingFile);
             const notes = (notesInput?.value || '').trim();
 
             try {
+              // Copy bytes into a standalone Blob so Android Chrome never loses file permissions after reload
+              let storedBlob = state.pendingFile;
+              if (state.pendingFile.size <= 50 * 1024 * 1024 && typeof state.pendingFile.arrayBuffer === 'function') {
+                const buf = await state.pendingFile.arrayBuffer();
+                storedBlob = new Blob([buf], { type: state.pendingFile.type || 'application/octet-stream' });
+              }
+
               const record = {
                 id: ctx.db.generateId('media'),
                 title,
@@ -1815,9 +1937,9 @@
                 notes,
                 fileName: state.pendingFile.name,
                 mimeType: state.pendingFile.type || '',
-                size: state.pendingFile.size || 0,
+                size: state.pendingFile.size || storedBlob.size || 0,
                 filePath: '',
-                blob: state.pendingFile,
+                blob: storedBlob,
                 createdAt: new Date().toISOString()
               };
               await ctx.db.put(ctx.STORES.MEDIA_LIBRARY, record);
@@ -1828,7 +1950,11 @@
               await ctx.refreshData();
               ctx.rerender();
               ctx.showToast('Saved to local Media Library!');
-            } catch (err) {
+            } catch (_) {
+              if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Save to Library';
+              }
               ctx.showToast('Could not save file (storage may be full).');
             }
           });
@@ -1860,7 +1986,6 @@
         });
       });
 
-      // Persistent Song Play Buttons (queue = all library songs)
       const allSongs = state.items.filter((m) => m.type === 'song');
       container.querySelectorAll('[data-play-song]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1895,10 +2020,12 @@
     },
 
     renderSlotWidget(slot, ctx) {
+      latestCtx = ctx;
       return renderSlotWidget(slot, ctx);
     },
 
     bindSlotWidget(container, slot, ctx) {
+      latestCtx = ctx;
       const toggleBtn = container.querySelector('[data-slot-toggle-picker]');
       if (toggleBtn) {
         toggleBtn.addEventListener('click', () => {
@@ -1924,7 +2051,6 @@
         });
       }
 
-      // Persistent Song Play Buttons inside Slot Detail (queue = songs attached to this slot)
       const slotSongs = getAttachedMediaForSlot(slot.id).filter((m) => m.type === 'song');
       container.querySelectorAll('[data-play-song]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1964,7 +2090,7 @@
     },
 
     closeFocusMode() {
-      closeFocusMode();
+      closeFocusMode(false);
     }
   };
 })();

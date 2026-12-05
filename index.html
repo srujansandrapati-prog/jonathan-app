@@ -277,6 +277,33 @@
 
     .stat-value { font-size: 1.15rem; font-weight: 700; color: var(--primary); margin-top: 2px; }
 
+    /* Sub-nav Pills (More Tab) */
+    .sub-tabs-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .sub-tab-btn {
+      padding: 8px 6px;
+      border-radius: 9px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    .sub-tab-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
     /* Slots & Schedule Styles */
     .schedule-toolbar {
       display: flex;
@@ -566,12 +593,13 @@
 
   <!-- Feature Modules -->
   <script src="./diary.js"></script>
+  <script src="./timer.js"></script>
 
   <script>
     /* ============================================================
        1. PLATFORM & LOCAL DATABASE LAYER (7 TABLES - READY FOR SQLITE)
        ============================================================ */
-    const APP_VERSION = 'v1.3';
+    const APP_VERSION = 'v1.4';
     const DB_NAME = 'jonathan_local_db';
     const DB_VERSION = 1;
     const STORES = {
@@ -794,6 +822,7 @@
 
     const appState = {
       activeTab: 'today',
+      moreSubView: 'history', // 'history' | 'system'
       sidebarCollapsed: false,
       dbReady: false,
       dbError: null,
@@ -836,6 +865,12 @@
       showToast._timer = setTimeout(() => el.classList.remove('visible'), 2400);
     }
 
+    function openTimerHistory() {
+      appState.activeTab = 'more';
+      appState.moreSubView = 'history';
+      render();
+    }
+
     function getModuleContext() {
       return {
         db,
@@ -845,6 +880,7 @@
         showToast,
         refreshData,
         switchTab,
+        openTimerHistory,
         slots: todayState.slots
       };
     }
@@ -1080,11 +1116,21 @@
         todayState.mode = 'list';
         return renderTodayList();
       }
+      const ctx = getModuleContext();
       const challengeNames = {
         math: 'Math Problems',
         verse: 'Type a Bible Verse',
         shake: 'Shake Phone'
       };
+
+      const timerSectionHtml = slot.flags?.timer
+        ? window.JonathanModules?.timer
+          ? window.JonathanModules.timer.renderSlotWidget(slot, ctx)
+          : `<section class="detail-module">
+               <div class="card-title" style="margin-bottom:6px;">⏱️ Session Timer</div>
+               <p class="muted">Make sure <code>timer.js</code> is saved in your root folder next to <code>index.html</code>.</p>
+             </section>`
+        : '';
 
       return `
         <div class="back-bar">
@@ -1116,6 +1162,8 @@
           }
         </section>
 
+        ${timerSectionHtml}
+
         ${
           slot.flags?.alarm
             ? `<section class="detail-module">
@@ -1142,20 +1190,56 @@
             : ''
         }
 
-        ${
-          slot.flags?.timer
-            ? `<section class="detail-module">
-                <div class="card-title" style="margin-bottom:6px;">⏱️ Session Timer</div>
-                <p class="muted">Your Start/Stop timer and automatic study history logging will attach here in <strong>Task 1.4</strong>.</p>
-              </section>`
-            : ''
-        }
-
         <section class="detail-module">
           <div class="card-title" style="margin-bottom:6px;">📎 Media Attachments</div>
           <p class="muted">Exercise photos, videos, and songs attached to this slot will appear here in <strong>Task 1.5</strong>.</p>
         </section>
       `;
+    }
+
+    function renderMoreTab(ctx) {
+      const subNav = `
+        <div class="sub-tabs-bar">
+          <button type="button" class="sub-tab-btn ${appState.moreSubView === 'history' ? 'active' : ''}" data-more-sub="history">⏱️ Timer History</button>
+          <button type="button" class="sub-tab-btn ${appState.moreSubView === 'system' ? 'active' : ''}" data-more-sub="system">⚙️ System &amp; Storage</button>
+        </div>
+      `;
+
+      if (appState.moreSubView === 'history') {
+        const body = window.JonathanModules?.timer
+          ? window.JonathanModules.timer.renderHistory(ctx)
+          : `<section class="card"><p class="muted">Make sure <code>timer.js</code> is saved next to <code>index.html</code>.</p></section>`;
+        return subNav + body;
+      }
+
+      const storeCards = Object.values(STORES)
+        .map(
+          (name) => `<div class="stat-box"><div class="stat-label">${name}</div><div class="stat-value">${appState.counts[name] ?? 0}</div></div>`
+        )
+        .join('');
+
+      return (
+        subNav +
+        `
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">System &amp; Offline Storage</h2>
+              <span class="badge-ok">${appState.dbReady ? 'Connected' : 'Error'}</span>
+            </div>
+            <p class="muted">
+              Version: <strong>${APP_VERSION}</strong> • Platform: <strong>${getPlatformName()}</strong>
+              (${isNativePlatform() ? 'Capacitor Native' : 'Web Preview'})
+            </p>
+            ${appState.dbError ? `<p style="color:var(--danger);margin-top:8px;">${escapeHtml(appState.dbError)}</p>` : ''}
+            <div class="status-grid">${storeCards}</div>
+          </section>
+
+          <section class="card">
+            <div class="card-header"><h2 class="card-title">Coming Soon Here</h2></div>
+            <p class="muted">Single-file Backup Export &amp; Import (Task 5.1) and Android Alarm permissions (Phase 4).</p>
+          </section>
+        `
+      );
     }
 
     function renderTabContent() {
@@ -1195,36 +1279,12 @@
                 <h2 class="card-title">Local Media Library</h2>
                 <span class="badge-ok">${appState.counts.media_library ?? 0} files</span>
               </div>
-              <p class="muted">Coming in <strong>Task 1.5</strong>: save your own exercise photos, videos, and songs locally and attach them directly to any daily slot.</p>
+              <p class="muted">Coming next in <strong>Task 1.5</strong>: save your own exercise photos, videos, and songs locally and attach them directly to any daily slot.</p>
             </section>
           `;
 
-        case 'more': {
-          const storeCards = Object.values(STORES)
-            .map(
-              (name) => `<div class="stat-box"><div class="stat-label">${name}</div><div class="stat-value">${appState.counts[name] ?? 0}</div></div>`
-            )
-            .join('');
-          return `
-            <section class="card">
-              <div class="card-header">
-                <h2 class="card-title">System &amp; Offline Storage</h2>
-                <span class="badge-ok">${appState.dbReady ? 'Connected' : 'Error'}</span>
-              </div>
-              <p class="muted">
-                Version: <strong>${APP_VERSION}</strong> • Platform: <strong>${getPlatformName()}</strong>
-                (${isNativePlatform() ? 'Capacitor Native' : 'Web Preview'})
-              </p>
-              ${appState.dbError ? `<p style="color:var(--danger);margin-top:8px;">${escapeHtml(appState.dbError)}</p>` : ''}
-              <div class="status-grid">${storeCards}</div>
-            </section>
-
-            <section class="card">
-              <div class="card-header"><h2 class="card-title">Coming Soon Here</h2></div>
-              <p class="muted">Study &amp; timer history (Task 1.4), single-file Backup Export &amp; Import (Task 5.1), and Android Alarm permissions (Phase 4).</p>
-            </section>
-          `;
-        }
+        case 'more':
+          return renderMoreTab(ctx);
 
         default:
           return '';
@@ -1440,11 +1500,23 @@
       if (openDiaryBtn) {
         openDiaryBtn.addEventListener('click', () => switchTab('diary'));
       }
+
+      // Bind Timer Widget inside Slot Detail
+      if (todayState.mode === 'detail' && window.JonathanModules?.timer) {
+        const slot = todayState.slots.find((s) => s.id === todayState.activeSlotId);
+        if (slot && slot.flags?.timer) {
+          window.JonathanModules.timer.bindSlotWidget(container, slot, getModuleContext());
+        }
+      }
     }
 
     function render() {
       const app = document.getElementById('app');
+      const ctx = getModuleContext();
       const platformLabel = isNativePlatform() ? 'Android App' : `Web ${APP_VERSION}`;
+      const liveBannerHtml = window.JonathanModules?.timer
+        ? window.JonathanModules.timer.renderLiveBanner(ctx)
+        : '';
 
       app.innerHTML = `
         <div class="app-shell ${appState.sidebarCollapsed ? 'sidebar-collapsed' : ''}">
@@ -1459,6 +1531,8 @@
             </div>
             <span class="platform-pill">${platformLabel}</span>
           </header>
+
+          ${liveBannerHtml}
 
           <div class="workspace">
             <aside class="sidebar" aria-label="Primary navigation">${renderNavButtons()}</aside>
@@ -1482,11 +1556,25 @@
         });
       }
 
+      if (window.JonathanModules?.timer) {
+        window.JonathanModules.timer.bindLiveBanner(app, ctx);
+      }
+
       const mainEl = document.getElementById('main-content');
       if (appState.activeTab === 'today' && mainEl) {
         bindTodayEvents(mainEl);
       } else if (appState.activeTab === 'diary' && mainEl && window.JonathanModules?.diary) {
-        window.JonathanModules.diary.bindEvents(mainEl, getModuleContext());
+        window.JonathanModules.diary.bindEvents(mainEl, ctx);
+      } else if (appState.activeTab === 'more' && mainEl) {
+        mainEl.querySelectorAll('[data-more-sub]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            appState.moreSubView = btn.dataset.moreSub;
+            render();
+          });
+        });
+        if (appState.moreSubView === 'history' && window.JonathanModules?.timer) {
+          window.JonathanModules.timer.bindHistory(mainEl, ctx);
+        }
       }
     }
 

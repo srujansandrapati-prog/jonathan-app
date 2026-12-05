@@ -251,6 +251,7 @@
     }
 
     .btn-primary { background: var(--accent); color: #ffffff; }
+    .btn-focus { background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #ffffff; }
     .btn-soft { background: var(--surface-soft); color: var(--text); }
     .btn-danger { background: var(--danger-bg); color: var(--danger); }
     .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
@@ -559,6 +560,10 @@
       margin-top: 12px;
     }
 
+    .timer-live-info {
+      cursor: pointer;
+    }
+
     .toast {
       position: fixed;
       left: 50%;
@@ -571,7 +576,7 @@
       padding: 10px 16px;
       border-radius: 999px;
       box-shadow: 0 6px 20px rgba(15, 23, 42, 0.25);
-      z-index: 50;
+      z-index: 1200;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s ease;
@@ -614,7 +619,7 @@
     /* ============================================================
        1. PLATFORM & LOCAL DATABASE LAYER (7 TABLES - READY FOR SQLITE)
        ============================================================ */
-    const APP_VERSION = 'v1.5';
+    const APP_VERSION = 'v1.6';
     const DB_NAME = 'jonathan_local_db';
     const DB_VERSION = 1;
     const STORES = {
@@ -872,8 +877,15 @@
     }
 
     function showToast(message) {
-      const el = document.getElementById('toast');
-      if (!el) return;
+      let el = document.getElementById('jonathan-global-toast');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'jonathan-global-toast';
+        el.className = 'toast';
+        el.setAttribute('role', 'status');
+        el.setAttribute('aria-live', 'polite');
+        document.body.appendChild(el);
+      }
       el.textContent = message;
       el.classList.add('visible');
       clearTimeout(showToast._timer);
@@ -1182,6 +1194,11 @@
                 </div>`
               : ''
           }
+          <div class="btn-row" style="margin-top:14px;">
+            <button type="button" id="btn-enter-focus-mode" class="btn btn-focus" style="width:100%;">
+              🎯 Enter Full-Screen Focus Mode
+            </button>
+          </div>
         </section>
 
         ${timerSectionHtml}
@@ -1505,6 +1522,15 @@
         });
       }
 
+      const focusBtn = container.querySelector('#btn-enter-focus-mode');
+      if (focusBtn) {
+        focusBtn.addEventListener('click', () => {
+          if (window.JonathanModules?.media?.openFocusMode) {
+            window.JonathanModules.media.openFocusMode(todayState.activeSlotId, getModuleContext());
+          }
+        });
+      }
+
       const writeDiaryBtn = container.querySelector('#btn-slot-write-diary');
       if (writeDiaryBtn) {
         writeDiaryBtn.addEventListener('click', () => {
@@ -1565,7 +1591,6 @@
           </div>
 
           <nav class="bottom-nav" aria-label="Mobile navigation">${renderNavButtons()}</nav>
-          <div id="toast" class="toast" role="status" aria-live="polite"></div>
         </div>
       `;
 
@@ -1583,6 +1608,20 @@
 
       if (window.JonathanModules?.timer) {
         window.JonathanModules.timer.bindLiveBanner(app, ctx);
+        // Tap the running timer title in the top bar to jump straight into Focus Mode
+        const liveInfo = app.querySelector('.timer-live-info');
+        if (liveInfo) {
+          liveInfo.title = 'Tap to open Focus Mode';
+          liveInfo.addEventListener('click', () => {
+            try {
+              const raw = localStorage.getItem('jonathan_active_timer_v1');
+              const parsed = raw ? JSON.parse(raw) : null;
+              if (parsed?.slotId && window.JonathanModules?.media?.openFocusMode) {
+                window.JonathanModules.media.openFocusMode(parsed.slotId, ctx);
+              }
+            } catch (_) {}
+          });
+        }
       }
 
       const mainEl = document.getElementById('main-content');
@@ -1611,4 +1650,4 @@
     })();
   </script>
 </body>
-  </html>
+</html>

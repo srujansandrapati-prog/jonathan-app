@@ -1,18 +1,17 @@
 /* ============================================================
-   JONATHAN — v2.4:
-   1) TWO CURATED VOICE PERSONAS:
-      - Manly, Divine & Smooth
-      - Female, Smooth & Lovely
-   2) FIRST-TIME WELCOME SCREEN & ON-DEVICE PROFILE
-   3) FLOATING MIC + INTERACTIVE VOICE & TEXT TASK EXECUTION
-      (Create/Delete/Check-off Slots, Add/Answer Prayers,
-       Log Diary Entries, Start/Stop Timers & Focus Mode,
-       Stories, Mood Verses & Music Control — 100% On-Device)
+   JONATHAN — v2.5 TWO-LAYER SMART VOICE BRAIN:
+   1) INDIAN ENGLISH SPEECH RECOGNITION (en-IN) + 5 ALTERNATIVES
+      + PHONETIC & FUZZY SOUND-ALIKE CORRECTION
+   2) LAYER 1: ZERO-MB INSTANT MINI-AI (TF-IDF + FUZZY NLU)
+   3) LAYER 2: OPTIONAL ON-DEVICE NEURAL BRAIN (Transformers.js v4
+      + Xenova/all-MiniLM-L6-v2 q8 in Web Worker — 100% Offline)
+   4) AUTOMATIC VOICE & TEXT TASK EXECUTION + TWO SMOOTH VOICE PERSONAS
    ============================================================ */
 (function () {
   window.JonathanModules = window.JonathanModules || {};
 
   const PROFILE_KEY = 'jonathan_profile_v1';
+  const AI_PREF_KEY = 'jonathan_neural_ai_pref_v1';
   const CHECKS_KEY = 'jonathan_slot_checks_v1';
   const PRAYERS_KEY = 'jonathan_prayers_v1';
   const ACTIVE_TIMER_KEY = 'jonathan_active_timer_v1';
@@ -60,22 +59,15 @@
       transition: transform 0.16s ease, bottom 0.2s ease, box-shadow 0.2s ease;
     }
 
-    .mic-fab:active {
-      transform: scale(0.93);
-    }
+    .mic-fab:active { transform: scale(0.93); }
 
     body.has-audio-dock .mic-fab {
       bottom: calc(var(--nav-height) + 104px + env(safe-area-inset-bottom));
     }
 
     @media (min-width: 768px) {
-      .mic-fab {
-        right: 24px;
-        bottom: 24px;
-      }
-      body.has-audio-dock .mic-fab {
-        bottom: 118px;
-      }
+      .mic-fab { right: 24px; bottom: 24px; }
+      body.has-audio-dock .mic-fab { bottom: 118px; }
     }
 
     /* Two Voice Persona Cards */
@@ -105,29 +97,10 @@
       box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
     }
 
-    .voice-persona-icon {
-      font-size: 1.35rem;
-      line-height: 1;
-    }
-
-    .voice-persona-title {
-      font-size: 0.84rem;
-      font-weight: 700;
-      color: var(--primary);
-      line-height: 1.25;
-    }
-
-    .voice-persona-desc {
-      font-size: 0.72rem;
-      color: var(--text-muted);
-      line-height: 1.3;
-    }
-
-    .voice-match-hint {
-      font-size: 0.74rem;
-      color: var(--text-muted);
-      margin-top: 6px;
-    }
+    .voice-persona-icon { font-size: 1.35rem; line-height: 1; }
+    .voice-persona-title { font-size: 0.84rem; font-weight: 700; color: var(--primary); line-height: 1.25; }
+    .voice-persona-desc { font-size: 0.72rem; color: var(--text-muted); line-height: 1.3; }
+    .voice-match-hint { font-size: 0.74rem; color: var(--text-muted); margin-top: 6px; }
 
     .voice-advanced-box {
       margin-top: 10px;
@@ -151,6 +124,29 @@
       gap: 10px;
     }
 
+    /* Smart Neural AI Card */
+    .ai-progress-track {
+      width: 100%;
+      height: 10px;
+      background: var(--surface-soft);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+
+    .ai-progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #22c55e);
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+
+    .ai-status-line {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
     /* First-Time Welcome Onboarding Overlay */
     .welcome-overlay {
       position: fixed;
@@ -164,9 +160,7 @@
       padding: calc(20px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
     }
 
-    .welcome-overlay.open {
-      display: flex;
-    }
+    .welcome-overlay.open { display: flex; }
 
     .welcome-card {
       width: 100%;
@@ -193,31 +187,9 @@
       box-shadow: 0 6px 16px rgba(37, 99, 235, 0.28);
     }
 
-    .welcome-title {
-      font-size: 1.35rem;
-      font-weight: 700;
-      color: var(--primary);
-      text-align: center;
-      margin-bottom: 4px;
-    }
-
-    .welcome-sub {
-      font-size: 0.88rem;
-      color: var(--text-muted);
-      text-align: center;
-      margin-bottom: 18px;
-    }
-
-    .welcome-skip-btn {
-      display: block;
-      width: 100%;
-      text-align: center;
-      margin-top: 10px;
-      padding: 8px;
-      font-size: 0.84rem;
-      font-weight: 600;
-      color: var(--text-muted);
-    }
+    .welcome-title { font-size: 1.35rem; font-weight: 700; color: var(--primary); text-align: center; margin-bottom: 4px; }
+    .welcome-sub { font-size: 0.88rem; color: var(--text-muted); text-align: center; margin-bottom: 18px; }
+    .welcome-skip-btn { display: block; width: 100%; text-align: center; margin-top: 10px; padding: 8px; font-size: 0.84rem; font-weight: 600; color: var(--text-muted); }
 
     /* Interactive Voice Companion Sheet ("Talk to Jonathan") */
     .talk-overlay {
@@ -232,9 +204,7 @@
       justify-content: center;
     }
 
-    .talk-overlay.open {
-      display: flex;
-    }
+    .talk-overlay.open { display: flex; }
 
     .talk-sheet {
       width: 100%;
@@ -251,14 +221,8 @@
     }
 
     @media (min-width: 768px) {
-      .talk-overlay {
-        align-items: center;
-        padding: 20px;
-      }
-      .talk-sheet {
-        border-radius: 20px;
-        max-height: 82vh;
-      }
+      .talk-overlay { align-items: center; padding: 20px; }
+      .talk-sheet { border-radius: 20px; max-height: 82vh; }
     }
 
     .talk-header {
@@ -272,12 +236,7 @@
       flex-shrink: 0;
     }
 
-    .talk-header-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
+    .talk-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
 
     .talk-avatar {
       width: 36px;
@@ -291,16 +250,8 @@
       flex-shrink: 0;
     }
 
-    .talk-title {
-      font-size: 0.98rem;
-      font-weight: 700;
-      line-height: 1.2;
-    }
-
-    .talk-status {
-      font-size: 0.74rem;
-      color: #bfdbfe;
-    }
+    .talk-title { font-size: 0.98rem; font-weight: 700; line-height: 1.2; }
+    .talk-status { font-size: 0.74rem; color: #bfdbfe; }
 
     .talk-close-btn {
       padding: 6px 10px;
@@ -311,7 +262,6 @@
       font-weight: 600;
     }
 
-    /* Conversation Feed */
     .talk-feed {
       flex: 1;
       overflow-y: auto;
@@ -349,19 +299,8 @@
       border-bottom-right-radius: 4px;
     }
 
-    .talk-bubble-title {
-      font-weight: 700;
-      color: var(--primary);
-      margin-bottom: 4px;
-      font-family: Georgia, "Times New Roman", serif;
-    }
-
-    .talk-bubble-ref {
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--accent);
-      margin-top: 6px;
-    }
+    .talk-bubble-title { font-weight: 700; color: var(--primary); margin-bottom: 4px; font-family: Georgia, "Times New Roman", serif; }
+    .talk-bubble-ref { font-size: 0.78rem; font-weight: 700; color: var(--accent); margin-top: 6px; }
 
     .talk-bubble-badge {
       display: inline-block;
@@ -384,7 +323,6 @@
       background: var(--accent-soft);
     }
 
-    /* Quick Prompt Chips */
     .talk-chips-row {
       display: flex;
       gap: 6px;
@@ -407,19 +345,9 @@
       flex-shrink: 0;
     }
 
-    .talk-chip.highlight {
-      background: #fef9c3;
-      border-color: #facc15;
-      color: #854d0e;
-    }
+    .talk-chip.highlight { background: #fef9c3; border-color: #facc15; color: #854d0e; }
+    .talk-chip.danger { background: var(--danger-bg); border-color: #fca5a5; color: var(--danger); }
 
-    .talk-chip.danger {
-      background: var(--danger-bg);
-      border-color: #fca5a5;
-      color: var(--danger);
-    }
-
-    /* Mic Dock & Text Input */
     .talk-controls {
       background: #ffffff;
       padding: 10px 14px 14px;
@@ -430,13 +358,7 @@
       flex-shrink: 0;
     }
 
-    .talk-mic-row {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 14px;
-      width: 100%;
-    }
+    .talk-mic-row { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; }
 
     .talk-mic-btn {
       width: 68px;
@@ -451,14 +373,8 @@
       transition: transform 0.15s ease, background 0.2s ease;
     }
 
-    .talk-mic-btn.listening {
-      background: linear-gradient(135deg, #dc2626, #ef4444);
-      animation: micPulse 1.15s infinite;
-    }
-
-    .talk-mic-btn.speaking {
-      background: linear-gradient(135deg, #15803d, #22c55e);
-    }
+    .talk-mic-btn.listening { background: linear-gradient(135deg, #dc2626, #ef4444); animation: micPulse 1.15s infinite; }
+    .talk-mic-btn.speaking { background: linear-gradient(135deg, #15803d, #22c55e); }
 
     @keyframes micPulse {
       0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
@@ -466,25 +382,10 @@
       100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
     }
 
-    .talk-mini-action {
-      padding: 8px 12px;
-      border-radius: 10px;
-      background: var(--surface-soft);
-      color: var(--primary);
-      font-size: 0.8rem;
-      font-weight: 600;
-    }
+    .talk-mini-action { padding: 8px 12px; border-radius: 10px; background: var(--surface-soft); color: var(--primary); font-size: 0.8rem; font-weight: 600; }
+    .talk-mini-action.danger { background: var(--danger-bg); color: var(--danger); }
 
-    .talk-mini-action.danger {
-      background: var(--danger-bg);
-      color: var(--danger);
-    }
-
-    .talk-text-form {
-      display: flex;
-      gap: 8px;
-      width: 100%;
-    }
+    .talk-text-form { display: flex; gap: 8px; width: 100%; }
 
     .talk-text-input {
       flex: 1;
@@ -495,17 +396,8 @@
       font-size: 0.88rem;
     }
 
-    .talk-text-input:focus {
-      outline: none;
-      border-color: var(--accent);
-      background: #ffffff;
-    }
-
-    .voice-range-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
+    .talk-text-input:focus { outline: none; border-color: var(--accent); background: #ffffff; }
+    .voice-range-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   `;
 
   function injectStyles() {
@@ -523,13 +415,13 @@
     try {
       const raw = localStorage.getItem(PROFILE_KEY);
       const parsed = raw ? JSON.parse(raw) : {};
-      const persona =
-        parsed.voicePersona === 'female_lovely' ? 'female_lovely' : 'manly_divine';
+      const persona = parsed.voicePersona === 'female_lovely' ? 'female_lovely' : 'manly_divine';
       const pDef = VOICE_PERSONAS[persona];
       return {
         name: typeof parsed.name === 'string' ? parsed.name : '',
         voicePersona: persona,
         voiceURI: typeof parsed.voiceURI === 'string' ? parsed.voiceURI : '',
+        recognitionLang: parsed.recognitionLang || 'en-IN',
         rate: Number(parsed.rate) || pDef.rate,
         pitch: Number(parsed.pitch) || pDef.pitch,
         morningGreeting:
@@ -543,6 +435,7 @@
         name: '',
         voicePersona: 'manly_divine',
         voiceURI: '',
+        recognitionLang: 'en-IN',
         rate: VOICE_PERSONAS.manly_divine.rate,
         pitch: VOICE_PERSONAS.manly_divine.pitch,
         morningGreeting: DEFAULT_MORNING_GREETING,
@@ -553,9 +446,7 @@
 
   function writeProfile(next) {
     profile = { ...profile, ...next };
-    try {
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-    } catch (_) {}
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (_) {}
   }
 
   let profile = readProfile();
@@ -592,7 +483,6 @@
   function pickVoiceForPersona(personaId, preferredURI) {
     const voices = loadVoicesList();
     if (!voices.length) return null;
-
     if (preferredURI) {
       const exact = voices.find((v) => v.voiceURI === preferredURI);
       if (exact) return exact;
@@ -604,7 +494,6 @@
     const targetRx = isFemale ? FEMALE_VOICE_RX : MALE_VOICE_RX;
     const oppositeRx = isFemale ? MALE_VOICE_RX : FEMALE_VOICE_RX;
 
-    // 1. Prefer high-quality natural/local voices matching the requested gender persona
     for (const rx of targetRx) {
       const hit = pool.find((v) => {
         const desc = `${v.name} ${v.voiceURI} ${v.lang}`;
@@ -613,7 +502,6 @@
       if (hit) return hit;
     }
 
-    // 2. Fallback: pick an English voice that is at least not explicitly the opposite gender
     const neutral = pool.find((v) => !matchesAny(`${v.name} ${v.voiceURI}`, oppositeRx));
     return neutral || pool[0] || voices[0];
   }
@@ -677,19 +565,13 @@
     const tpl =
       (customTemplate !== undefined ? customTemplate : profile.morningGreeting || '').trim() ||
       DEFAULT_MORNING_GREETING;
-    if (/\{name\}/i.test(tpl)) {
-      return tpl.replace(/\{name\}/gi, name);
-    }
-    return tpl;
+    return /\{name\}/i.test(tpl) ? tpl.replace(/\{name\}/gi, name) : tpl;
   }
 
   function splitForSpeech(text) {
-    const clean = String(text || '')
-      .replace(/\s+/g, ' ')
-      .trim();
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
     if (!clean) return [];
     if (clean.length <= 180) return [clean];
-
     const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
     const chunks = [];
     let buf = '';
@@ -716,9 +598,7 @@
       }
     } catch (_) {}
     try {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     } catch (_) {}
     syncTalkControlsUI();
   }
@@ -738,7 +618,6 @@
     const pitch = Number(opts.pitch ?? profile.pitch ?? pDef.pitch) || pDef.pitch;
     const voiceURI = opts.voiceURI !== undefined ? opts.voiceURI : profile.voiceURI;
 
-    // Native Capacitor TextToSpeech path (Phase 3 Android)
     if (window.Capacitor?.Plugins?.TextToSpeech?.speak) {
       isCurrentlySpeaking = true;
       syncTalkControlsUI();
@@ -820,6 +699,512 @@
     speakNextChunk();
   }
 
+  /* ============================================================
+     2. LAYER 1: ZERO-MB INSTANT MINI-AI (TF-IDF + FUZZY PHONETICS)
+     ============================================================ */
+  const INTENT_TRAINING = {
+    mood_lazy: [
+      'i am feeling lazy',
+      'feeling so lazy today',
+      'no mood to study',
+      'dont feel like studying or working',
+      'i am procrastinating and wasting time',
+      'just scrolling my phone all day',
+      'feeling sluggish and unmotivated',
+      'i need a push to get started',
+      'zero motivation right now',
+      'cant get off the bed',
+      'feeling dull and unproductive'
+    ],
+    mood_anxious: [
+      'i feel anxious',
+      'feeling very anxious and tensed',
+      'i am stressed about my exams',
+      'my mind is overthinking everything',
+      'i am worried and nervous',
+      'feeling restless and scared',
+      'too much pressure and tension',
+      'my heart is racing with fear',
+      'panicking about the future',
+      'not feeling peaceful inside'
+    ],
+    mood_lonely: [
+      'i feel lonely',
+      'feeling very alone today',
+      'nobody understands me',
+      'no one to talk to right now',
+      'feeling isolated and empty inside',
+      'i miss my friends and family',
+      'feeling left out all alone'
+    ],
+    mood_tired: [
+      'i am so tired',
+      'feeling exhausted and drained',
+      'my head feels heavy and sleepy',
+      'completely burned out today',
+      'zero energy body is aching',
+      'feeling weary and fatigued',
+      'need rest i am worn out'
+    ],
+    mood_discouraged: [
+      'i am discouraged',
+      'feeling sad and low today',
+      'i feel like quitting everything',
+      'nothing is working out for me',
+      'i failed and feel hopeless',
+      'feeling down depressed and upset',
+      'tough day feeling frustrated',
+      'i want to give up',
+      'heart is heavy and crying'
+    ],
+    mood_grateful: [
+      'i am feeling grateful',
+      'so thankful and blessed today',
+      'praise god had a wonderful day',
+      'feeling very happy and joyful',
+      'everything went really well today',
+      'god is so good to me'
+    ],
+    mood_strength: [
+      'i need strength and courage',
+      'motivate me for my exam preparation',
+      'help me stay strong and focused',
+      'give me discipline to study hard',
+      'need confidence and boldness'
+    ],
+    mood_guidance: [
+      'i am confused',
+      'i dont know what to do next',
+      'need wisdom and guidance from god',
+      'feeling lost help me make a decision',
+      'show me the right direction and path'
+    ],
+    bored_story: [
+      'i am bored',
+      'getting so bored right now',
+      'nothing to do feeling bored',
+      'entertain me i am bored',
+      'timepass i am bored'
+    ],
+    tell_story: [
+      'tell me a bible story',
+      'read an inspiring story aloud',
+      'give me another story',
+      'i want to hear a story'
+    ],
+    give_verse: [
+      'give me a bible verse',
+      'read scripture for me',
+      'share the word of god',
+      'daily verse of encouragement'
+    ],
+    morning_greeting: [
+      'good morning jonathan',
+      'wake me up with morning greeting',
+      'start my morning right',
+      'greet me for the day'
+    ],
+    check_schedule: [
+      'what is next on my schedule',
+      'read today timetable and routine',
+      'what should i do right now',
+      'what slots do i have left today',
+      'tell me my plan for today'
+    ],
+    music_play: [
+      'play my music',
+      'start playing worship songs',
+      'play a song from library',
+      'resume background music'
+    ],
+    music_stop: [
+      'stop the music',
+      'pause the song',
+      'turn off background audio'
+    ],
+    music_next: [
+      'play next song',
+      'skip to the next track',
+      'change the song'
+    ]
+  };
+
+  const NLU_STOPWORDS = new Set([
+    'i', 'me', 'my', 'am', 'im', 'is', 'are', 'was', 'be', 'the', 'a', 'an', 'to', 'of',
+    'in', 'on', 'at', 'for', 'and', 'or', 'so', 'very', 'really', 'just', 'that', 'this',
+    'it', 'with', 'about', 'right', 'now', 'today', 'please', 'can', 'you', 'hey', 'hi',
+    'hello', 'jonathan', 'like', 'some', 'any', 'do', 'does'
+  ]);
+
+  /* Sound-alike mishearing corrections (fixes common Android STT errors for Indian English) */
+  const SOUND_ALIKE_LEXICON = [
+    'anxious', 'anxiety', 'bored', 'boring', 'lazy', 'tired', 'lonely', 'stressed',
+    'tensed', 'tension', 'worried', 'scared', 'afraid', 'nervous', 'restless',
+    'exhausted', 'sleepy', 'drained', 'discouraged', 'hopeless', 'frustrated',
+    'grateful', 'thankful', 'blessed', 'confused', 'wisdom', 'guidance', 'courage',
+    'strength', 'motivation', 'procrastinating', 'schedule', 'timetable', 'prayer',
+    'diary', 'journal', 'story', 'verse', 'scripture', 'countdown', 'pomodoro', 'focus'
+  ];
+
+  function levenshtein(a, b) {
+    if (a === b) return 0;
+    const al = a.length;
+    const bl = b.length;
+    if (!al) return bl;
+    if (!bl) return al;
+    if (Math.abs(al - bl) > 2) return 3;
+    const dp = new Array(bl + 1);
+    for (let j = 0; j <= bl; j++) dp[j] = j;
+    for (let i = 1; i <= al; i++) {
+      let prev = dp[0];
+      dp[0] = i;
+      for (let j = 1; j <= bl; j++) {
+        const tmp = dp[j];
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+        prev = tmp;
+      }
+    }
+    return dp[bl];
+  }
+
+  function applyPhoneticCorrections(text) {
+    let s = String(text || '').toLowerCase();
+
+    // Context-sensitive Android STT mishearings (e.g., "I feel access" -> "I feel anxious")
+    if (/\b(feel|feeling|felt|am|i'm|im|getting|so|very|too|bit)\b/.test(s)) {
+      s = s
+        .replace(/\b(access|actions|action|anchors|anchor|anxes|angus|inches|ashes|axes|angst)\b/g, 'anxious')
+        .replace(/\b(board|broad|bald|borde|boar|bold)\b/g, 'bored')
+        .replace(/\b(tier|tyre|tire|tied)\b/g, 'tired')
+        .replace(/\b(lasie|lazi|daisy|hazy|crazy)\b/g, 'lazy')
+        .replace(/\b(tense|tents|tens|densed)\b/g, 'tensed')
+        .replace(/\b(loanly|lovely alone)\b/g, 'lonely');
+    }
+
+    // Standalone direct mishearings ("access" / "board" alone when user speaks 1 word)
+    if (/^(access|actions|anxes|angus)$/i.test(s.trim())) s = 'anxious';
+    if (/^(board|broad)$/i.test(s.trim())) s = 'bored';
+    if (/^(lasie|lazi)$/i.test(s.trim())) s = 'lazy';
+
+    // Fuzzy token correction against our domain lexicon
+    const words = s.replace(/[^a-z0-9\s']/g, ' ').split(/\s+/).filter(Boolean);
+    const fixed = words.map((w) => {
+      const cleanW = w.replace(/'/g, '');
+      if (cleanW.length < 4 || SOUND_ALIKE_LEXICON.includes(cleanW)) return cleanW;
+      let bestWord = cleanW;
+      let bestDist = 3;
+      const maxAllowed = cleanW.length >= 7 ? 2 : 1;
+      for (const target of SOUND_ALIKE_LEXICON) {
+        if (target[0] !== cleanW[0] && cleanW.length < 6) continue;
+        const d = levenshtein(cleanW, target);
+        if (d <= maxAllowed && d < bestDist) {
+          bestDist = d;
+          bestWord = target;
+        }
+      }
+      return bestWord;
+    });
+
+    return fixed.join(' ');
+  }
+
+  function stemWord(w) {
+    if (w.length > 5 && w.endsWith('ing')) return w.slice(0, -3);
+    if (w.length > 4 && w.endsWith('ed')) return w.slice(0, -2);
+    if (w.length > 4 && w.endsWith('es')) return w.slice(0, -2);
+    if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+    return w;
+  }
+
+  function extractFeatures(text) {
+    const corrected = applyPhoneticCorrections(text);
+    const rawTokens = corrected.split(/\s+/).filter((t) => t.length >= 2);
+    const filtered = rawTokens.filter((t) => !NLU_STOPWORDS.has(t));
+    const base = filtered.length ? filtered : rawTokens;
+    const feats = [];
+    for (let i = 0; i < base.length; i++) {
+      feats.push(base[i]);
+      const st = stemWord(base[i]);
+      if (st !== base[i]) feats.push(st);
+      if (i + 1 < base.length) {
+        feats.push(`${base[i]}_${base[i + 1]}`);
+      }
+    }
+    return feats;
+  }
+
+  /* Build Lightweight TF-IDF Model Once (<3 ms) */
+  const miniAiModel = (function buildMiniAi() {
+    const docs = [];
+    const df = new Map();
+
+    Object.entries(INTENT_TRAINING).forEach(([intent, examples]) => {
+      for (const ex of examples) {
+        const feats = extractFeatures(ex);
+        const tf = new Map();
+        for (const f of feats) tf.set(f, (tf.get(f) || 0) + 1);
+        const seen = new Set(feats);
+        seen.forEach((f) => df.set(f, (df.get(f) || 0) + 1));
+        docs.push({ intent, tf });
+      }
+    });
+
+    const N = docs.length || 1;
+    const idf = new Map();
+    df.forEach((count, term) => {
+      idf.set(term, Math.log((N + 1) / (count + 1)) + 1);
+    });
+
+    const vectors = docs.map((d) => {
+      const vec = new Map();
+      let normSq = 0;
+      d.tf.forEach((cnt, term) => {
+        const w = cnt * (idf.get(term) || 1);
+        vec.set(term, w);
+        normSq += w * w;
+      });
+      return { intent: d.intent, vec, norm: Math.sqrt(normSq) || 1 };
+    });
+
+    function scoreText(text) {
+      const feats = extractFeatures(text);
+      if (!feats.length) return { intent: null, score: 0 };
+
+      const qVec = new Map();
+      let qNormSq = 0;
+      for (const f of feats) qVec.set(f, (qVec.get(f) || 0) + 1);
+      qVec.forEach((cnt, term) => {
+        const w = cnt * (idf.get(term) || 1.15);
+        qVec.set(term, w);
+        qNormSq += w * w;
+      });
+      const qNorm = Math.sqrt(qNormSq) || 1;
+
+      const intentBest = new Map();
+      for (const doc of vectors) {
+        let dot = 0;
+        qVec.forEach((qw, term) => {
+          const dw = doc.vec.get(term);
+          if (dw) dot += qw * dw;
+        });
+        if (dot > 0) {
+          const sim = dot / (qNorm * doc.norm);
+          const prev = intentBest.get(doc.intent) || 0;
+          if (sim > prev) intentBest.set(doc.intent, sim);
+        }
+      }
+
+      let bestIntent = null;
+      let bestScore = 0;
+      intentBest.forEach((sc, intent) => {
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestIntent = intent;
+        }
+      });
+
+      return { intent: bestIntent, score: bestScore };
+    }
+
+    function classifyCandidates(candidates) {
+      let best = { intent: null, score: 0, matchedText: '' };
+      for (const raw of candidates) {
+        const res = scoreText(raw);
+        if (res.score > best.score) {
+          best = { intent: res.intent, score: res.score, matchedText: raw };
+        }
+      }
+      return best;
+    }
+
+    // Export compact prototypes for Layer 2 neural worker
+    const prototypes = [];
+    Object.entries(INTENT_TRAINING).forEach(([intent, examples]) => {
+      examples.slice(0, 6).forEach((text) => prototypes.push({ intent, text }));
+    });
+
+    return { classifyCandidates, prototypes };
+  })();
+
+  /* ============================================================
+     3. LAYER 2: OPTIONAL ON-DEVICE NEURAL BRAIN (Web Worker)
+     ============================================================ */
+  function readAiPref() {
+    try {
+      const raw = localStorage.getItem(AI_PREF_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return {
+        enabled: Boolean(parsed.enabled),
+        downloaded: Boolean(parsed.downloaded)
+      };
+    } catch (_) {
+      return { enabled: false, downloaded: false };
+    }
+  }
+
+  function writeAiPref(next) {
+    aiPref = { ...aiPref, ...next };
+    try { localStorage.setItem(AI_PREF_KEY, JSON.stringify(aiPref)); } catch (_) {}
+  }
+
+  let aiPref = readAiPref();
+
+  const neuralState = {
+    worker: null,
+    status: 'idle', // 'idle' | 'loading' | 'ready' | 'error'
+    progress: 0,
+    statusMsg: 'Instant Mini-AI active (0 MB). Download Neural Brain for deep understanding.',
+    reqSeq: 0,
+    pending: new Map()
+  };
+
+  function syncNeuralCardUI() {
+    const badge = document.getElementById('ai-brain-badge');
+    const bar = document.getElementById('ai-brain-progress-fill');
+    const barWrap = document.getElementById('ai-brain-progress-wrap');
+    const msg = document.getElementById('ai-brain-status-msg');
+    const dlBtn = document.getElementById('btn-ai-download');
+    const clearBtn = document.getElementById('btn-ai-clear');
+
+    if (badge) {
+      if (neuralState.status === 'ready') badge.textContent = '🧠 Neural Ready';
+      else if (neuralState.status === 'loading') badge.textContent = `Loading ${neuralState.progress}%`;
+      else badge.textContent = 'Mini-AI (0 MB)';
+    }
+    if (barWrap) {
+      barWrap.style.display = neuralState.status === 'loading' ? 'block' : 'none';
+    }
+    if (bar) {
+      bar.style.width = `${neuralState.progress}%`;
+    }
+    if (msg) {
+      msg.textContent = neuralState.statusMsg;
+    }
+    if (dlBtn) {
+      dlBtn.disabled = neuralState.status === 'loading';
+      if (neuralState.status === 'ready') dlBtn.textContent = '✅ Neural Brain Active (Offline)';
+      else if (neuralState.status === 'loading') dlBtn.textContent = `Downloading... ${neuralState.progress}%`;
+      else dlBtn.textContent = aiPref.downloaded ? '⚡ Load Cached Neural Brain' : '⬇️ Download Smart Brain (~23 MB)';
+    }
+    if (clearBtn) {
+      clearBtn.style.display = aiPref.downloaded || neuralState.status === 'ready' ? 'inline-flex' : 'none';
+    }
+  }
+
+  function ensureNeuralWorker() {
+    if (neuralState.worker) return neuralState.worker;
+    if (typeof Worker === 'undefined') return null;
+
+    try {
+      const w = new Worker('./ai-worker.js?v=2.5', { type: 'module' });
+      w.addEventListener('message', (event) => {
+        const msg = event.data || {};
+        if (msg.type === 'status' || msg.type === 'progress') {
+          neuralState.status = 'loading';
+          neuralState.progress = Number(msg.progress) || neuralState.progress;
+          neuralState.statusMsg = msg.file
+            ? `Loading ${msg.file} (${neuralState.progress}%)...`
+            : (msg.message || 'Loading Smart Brain...');
+          syncNeuralCardUI();
+        } else if (msg.type === 'ready') {
+          neuralState.status = 'ready';
+          neuralState.progress = 100;
+          neuralState.statusMsg = 'Smart Neural Brain ready! Works 100% offline for natural phrasing.';
+          writeAiPref({ enabled: true, downloaded: true });
+          syncNeuralCardUI();
+          if (latestCtx) latestCtx.showToast('🧠 Smart Neural Brain is ready offline!');
+        } else if (msg.type === 'result') {
+          const resolver = neuralState.pending.get(msg.requestId);
+          if (resolver) {
+            neuralState.pending.delete(msg.requestId);
+            resolver(msg);
+          }
+        } else if (msg.type === 'cleared') {
+          neuralState.status = 'idle';
+          neuralState.progress = 0;
+          neuralState.statusMsg = 'Neural cache cleared. Instant Mini-AI (0 MB) remains active.';
+          writeAiPref({ enabled: false, downloaded: false });
+          syncNeuralCardUI();
+          if (latestCtx) latestCtx.showToast('AI model cache cleared.');
+        } else if (msg.type === 'error') {
+          neuralState.status = 'error';
+          neuralState.statusMsg = `Neural Brain unavailable: ${msg.message}. Instant Mini-AI still works.`;
+          syncNeuralCardUI();
+          neuralState.pending.forEach((res) => res({ intent: null, score: 0 }));
+          neuralState.pending.clear();
+        }
+      });
+
+      w.addEventListener('error', () => {
+        neuralState.status = 'error';
+        neuralState.statusMsg = 'Could not start AI worker (make sure ai-worker.js is uploaded). Instant Mini-AI still works.';
+        syncNeuralCardUI();
+      });
+
+      neuralState.worker = w;
+      return w;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function initNeuralBrain() {
+    const w = ensureNeuralWorker();
+    if (!w) {
+      if (latestCtx) latestCtx.showToast('Web Workers not supported in this browser.');
+      return;
+    }
+    if (neuralState.status === 'loading' || neuralState.status === 'ready') return;
+    neuralState.status = 'loading';
+    neuralState.progress = 3;
+    neuralState.statusMsg = aiPref.downloaded
+      ? 'Waking up cached Neural Brain...'
+      : 'Downloading quantized neural model (~23 MB once)...';
+    syncNeuralCardUI();
+    w.postMessage({ type: 'init', prototypes: miniAiModel.prototypes });
+  }
+
+  function classifyWithNeuralBrain(candidates) {
+    if (neuralState.status !== 'ready' || !neuralState.worker) {
+      return Promise.resolve({ intent: null, score: 0 });
+    }
+    return new Promise((resolve) => {
+      const requestId = ++neuralState.reqSeq;
+      const timer = setTimeout(() => {
+        if (neuralState.pending.has(requestId)) {
+          neuralState.pending.delete(requestId);
+          resolve({ intent: null, score: 0 });
+        }
+      }, 3500);
+
+      neuralState.pending.set(requestId, (res) => {
+        clearTimeout(timer);
+        resolve(res || { intent: null, score: 0 });
+      });
+
+      neuralState.worker.postMessage({
+        type: 'classify',
+        requestId,
+        candidates
+      });
+    });
+  }
+
+  function clearNeuralBrainCache() {
+    const w = ensureNeuralWorker();
+    if (w) {
+      w.postMessage({ type: 'clear' });
+    } else {
+      writeAiPref({ enabled: false, downloaded: false });
+      neuralState.status = 'idle';
+      syncNeuralCardUI();
+    }
+  }
+
+  /* ============================================================
+     4. PERSONA CARDS & FIRST-TIME WELCOME SCREEN
+     ============================================================ */
   function renderPersonaCardsHtml(selectedId) {
     return `
       <div class="voice-persona-grid">
@@ -842,9 +1227,6 @@
     `;
   }
 
-  /* ============================================================
-     2. FIRST-TIME WELCOME SCREEN (WITH 2 VOICE PERSONAS)
-     ============================================================ */
   let welcomeEl = null;
 
   function closeWelcomeOverlay() {
@@ -879,57 +1261,32 @@
 
         <div class="form-group">
           <label class="form-label" for="welcome-name-input">What should Jonathan call you? *</label>
-          <input
-            id="welcome-name-input"
-            class="form-input"
-            type="text"
-            required
-            placeholder="Enter your name..."
-            value="${esc(profile.name)}"
-          />
+          <input id="welcome-name-input" class="form-input" type="text" required placeholder="Enter your name..." value="${esc(profile.name)}" />
         </div>
 
         <div class="form-group">
           <label class="form-label">Choose Jonathan's Voice Style</label>
           ${renderPersonaCardsHtml(chosenPersona)}
-          <div
-            class="voice-match-hint"
-            id="welcome-voice-hint"
-            data-voice-match-hint
-            data-persona-id="${esc(chosenPersona)}"
-            data-voice-uri=""
-          >
+          <div class="voice-match-hint" id="welcome-voice-hint" data-voice-match-hint data-persona-id="${esc(chosenPersona)}" data-voice-uri="">
             ${esc(describeMatchedVoice(chosenPersona, ''))}
           </div>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="welcome-greeting-input">Morning Alarm Greeting</label>
-          <textarea
-            id="welcome-greeting-input"
-            class="form-textarea"
-            style="min-height:76px;"
-          >${esc(profile.morningGreeting)}</textarea>
-          <div class="muted" style="font-size:0.75rem;margin-top:4px;">
-            Use <code>{name}</code> wherever you want Jonathan to say your name.
-          </div>
+          <textarea id="welcome-greeting-input" class="form-textarea" style="min-height:76px;">${esc(profile.morningGreeting)}</textarea>
+          <div class="muted" style="font-size:0.75rem;margin-top:4px;">Use <code>{name}</code> wherever you want Jonathan to say your name.</div>
         </div>
 
         <div class="btn-row" style="margin-top:8px;">
-          <button type="button" id="btn-welcome-test-voice" class="btn btn-soft" style="flex:1;">
-            🔊 Test Selected Voice
-          </button>
+          <button type="button" id="btn-welcome-test-voice" class="btn btn-soft" style="flex:1;">🔊 Test Selected Voice</button>
         </div>
 
         <div class="btn-row" style="margin-top:10px;">
-          <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">
-            Start with Jonathan →
-          </button>
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">Start with Jonathan →</button>
         </div>
 
-        <button type="button" id="btn-welcome-skip" class="welcome-skip-btn">
-          Skip for now (set later in More)
-        </button>
+        <button type="button" id="btn-welcome-skip" class="welcome-skip-btn">Skip for now (set later in More)</button>
       </form>
     `;
 
@@ -951,24 +1308,16 @@
           hintEl.textContent = describeMatchedVoice(chosenPersona, '');
         }
         const pDef = VOICE_PERSONAS[chosenPersona];
-        const sample = formatMorningGreeting(nameInput.value, greetInput.value);
-        speakWarm(sample, {
-          voicePersona: chosenPersona,
-          voiceURI: '',
-          rate: pDef.rate,
-          pitch: pDef.pitch
+        speakWarm(formatMorningGreeting(nameInput.value, greetInput.value), {
+          voicePersona: chosenPersona, voiceURI: '', rate: pDef.rate, pitch: pDef.pitch
         });
       });
     });
 
     welcomeEl.querySelector('#btn-welcome-test-voice').addEventListener('click', () => {
       const pDef = VOICE_PERSONAS[chosenPersona] || VOICE_PERSONAS.manly_divine;
-      const sample = formatMorningGreeting(nameInput.value, greetInput.value);
-      speakWarm(sample, {
-        voicePersona: chosenPersona,
-        voiceURI: '',
-        rate: pDef.rate,
-        pitch: pDef.pitch
+      speakWarm(formatMorningGreeting(nameInput.value, greetInput.value), {
+        voicePersona: chosenPersona, voiceURI: '', rate: pDef.rate, pitch: pDef.pitch
       });
     });
 
@@ -999,24 +1348,19 @@
       closeWelcomeOverlay();
       ctx.rerender();
       ctx.showToast(`Welcome, ${enteredName}!`);
-      speakWarm(
-        `Welcome ${enteredName}. I am Jonathan, your daily companion. Tap the microphone anytime to talk or ask me to create slots, add prayers, or start your timer.`
-      );
+      speakWarm(`Welcome ${enteredName}. I am Jonathan, your daily companion. Tap the microphone anytime to talk naturally with me.`);
     });
   }
 
   /* ============================================================
-     3. NATURAL-LANGUAGE TASK PARSERS (SLOTS, PRAYERS, DIARY, TIMERS)
+     5. NATURAL-LANGUAGE TASK PARSERS (SLOTS, PRAYERS, DIARY, TIMERS)
      ============================================================ */
   const ALL_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const DAY_WORD_MAP = {
-    sunday: 'Sun', sun: 'Sun',
-    monday: 'Mon', mon: 'Mon',
-    tuesday: 'Tue', tue: 'Tue', tues: 'Tue',
-    wednesday: 'Wed', wed: 'Wed',
+    sunday: 'Sun', sun: 'Sun', monday: 'Mon', mon: 'Mon',
+    tuesday: 'Tue', tue: 'Tue', tues: 'Tue', wednesday: 'Wed', wed: 'Wed',
     thursday: 'Thu', thu: 'Thu', thur: 'Thu', thurs: 'Thu',
-    friday: 'Fri', fri: 'Fri',
-    saturday: 'Sat', sat: 'Sat'
+    friday: 'Fri', fri: 'Fri', saturday: 'Sat', sat: 'Sat'
   };
 
   function toLocalDateStr(d = new Date()) {
@@ -1026,9 +1370,7 @@
     return `${y}-${m}-${day}`;
   }
 
-  function pad2(n) {
-    return String(Math.max(0, Math.floor(n))).padStart(2, '0');
-  }
+  function pad2(n) { return String(Math.max(0, Math.floor(n))).padStart(2, '0'); }
 
   function formatTime12hSimple(time24) {
     if (!time24 || !time24.includes(':')) return '';
@@ -1053,11 +1395,8 @@
     let h = Number(hourNum);
     const m = Math.min(59, Math.max(0, Number(minNum) || 0));
     const mer = (meridiem || '').toLowerCase().replace(/\./g, '');
-    if (mer === 'pm') {
-      if (h < 12) h += 12;
-    } else if (mer === 'am') {
-      if (h === 12) h = 0;
-    }
+    if (mer === 'pm') { if (h < 12) h += 12; }
+    else if (mer === 'am') { if (h === 12) h = 0; }
     h = Math.min(23, Math.max(0, h));
     return `${pad2(h)}:${pad2(m)}`;
   }
@@ -1071,21 +1410,17 @@
   function extractDurationMinutes(text) {
     const hm = text.match(/\b(?:for\s+)?(\d+)\s*(?:hours?|hrs?)\s*(?:and\s+)?(\d+)\s*(?:minutes?|mins?)\b/i);
     if (hm) return Number(hm[1]) * 60 + Number(hm[2]);
-
     const hOnly = text.match(/\b(?:for\s+)?(\d+(?:\.\d+)?)\s*(?:hours?|hrs?)\b/i);
     if (hOnly) return Math.round(Number(hOnly[1]) * 60);
-
     const mOnly = text.match(/\b(?:for\s+)?(\d+)\s*(?:minutes?|mins?|min)\b/i);
     if (mOnly) return Number(mOnly[1]);
-
     return 0;
   }
 
   function parseSlotCommand(rawText) {
-    let working = String(rawText || '').trim();
+    const working = String(rawText || '').trim();
     const lower = working.toLowerCase();
 
-    // 1. Detect feature flags
     const flags = {
       alarm: /\b(with\s+(an?\s+)?alarm|alarm\s+challenge|wake\s*up\s+alarm|set\s+(an?\s+)?alarm)\b/i.test(lower),
       diary: /\b(with\s+(a\s+)?diary|prayer\s+diary|bible\s+diary|diary\s+form)\b/i.test(lower),
@@ -1098,7 +1433,6 @@
     if (/\beasy\b/i.test(lower)) alarmConfig.difficulty = 'easy';
     else if (/\bhard\b/i.test(lower)) alarmConfig.difficulty = 'hard';
 
-    // 2. Detect repeat days
     let repeatDays = [...ALL_WEEKDAYS];
     if (/\bweekdays?\b/i.test(lower)) {
       repeatDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
@@ -1116,17 +1450,13 @@
         const mapped = DAY_WORD_MAP[dm[1].toLowerCase()];
         if (mapped) foundDays.add(mapped);
       }
-      if (foundDays.size > 0) {
-        repeatDays = ALL_WEEKDAYS.filter((d) => foundDays.has(d));
-      }
+      if (foundDays.size > 0) repeatDays = ALL_WEEKDAYS.filter((d) => foundDays.has(d));
     }
 
-    // 3. Detect time range or single start time
     let startTime = '';
     let endTime = '';
     let matchedTimeSpan = '';
 
-    // Range pattern: "from 7 am to 9 am" / "at 7:30 to 9:00 pm" / "7am - 8:30am"
     const rangeRx = /\b(?:from|at)?\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?\s*(?:to|until|till|-|–)\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?\b/i;
     const rangeMatch = working.match(rangeRx);
 
@@ -1134,7 +1464,6 @@
       let m1 = rangeMatch[3] || '';
       let m2 = rangeMatch[6] || '';
       if (!m1 && m2) {
-        // Infer start meridiem from end meridiem when sensible (e.g., "7 to 9 pm" -> 7pm to 9pm)
         const h1 = Number(rangeMatch[1]);
         const h2 = Number(rangeMatch[4]);
         m1 = h1 <= h2 || h1 === 12 ? m2 : (m2.toLowerCase().startsWith('p') ? 'am' : 'pm');
@@ -1148,37 +1477,26 @@
       const singleRx = /\b(?:at|from)?\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b|\b(?:at|from)\s*(\d{1,2}):(\d{2})\b/i;
       const singleMatch = working.match(singleRx);
       if (singleMatch) {
-        if (singleMatch[1]) {
-          startTime = convertTo24h(singleMatch[1], singleMatch[2], singleMatch[3]);
-        } else if (singleMatch[4]) {
-          startTime = convertTo24h(singleMatch[4], singleMatch[5], '');
-        }
+        if (singleMatch[1]) startTime = convertTo24h(singleMatch[1], singleMatch[2], singleMatch[3]);
+        else if (singleMatch[4]) startTime = convertTo24h(singleMatch[4], singleMatch[5], '');
         matchedTimeSpan = singleMatch[0];
       }
     }
 
-    // Check for duration ("for 45 minutes" / "for 1 hour")
     const durMins = extractDurationMinutes(working);
     if (startTime && !endTime && durMins > 0 && durMins <= 600) {
       endTime = addMinutesToTime24(startTime, durMins);
     }
 
-    // Default start time if none provided: next whole hour (or 07:00)
-    let usedDefaultTime = false;
     if (!startTime) {
       const now = new Date();
-      const nextHour = (now.getHours() + 1) % 24;
-      startTime = `${pad2(nextHour)}:00`;
-      usedDefaultTime = true;
+      startTime = `${pad2((now.getHours() + 1) % 24)}:00`;
     }
 
-    // 4. Clean up the slot name by stripping command verbs, time phrases, days, and feature flags
     let nameStr = working;
-    if (matchedTimeSpan) {
-      nameStr = nameStr.replace(matchedTimeSpan, ' ');
-    }
+    if (matchedTimeSpan) nameStr = nameStr.replace(matchedTimeSpan, ' ');
     nameStr = nameStr
-      .replace(/^(?:please\s+)?(?:can\s+you\s+)?(?:create|add|make|schedule|set|put|new)\s+(?:a\s+|an\s+|me\s+a\s+|new\s+)?(?:new\s+)?(?:daily\s+)?(?:slot|task|routine|reminder|alarm|session)?\s*(?:called|named|for|of|titled)?\s*/i, '')
+      .replace(/^(?:please\s+)?(?:can\s+you\s+)?(?:remind\s+me\s+to|keep|create|add|make|schedule|set|put|new)\s+(?:a\s+|an\s+|me\s+a\s+|new\s+)?(?:new\s+)?(?:daily\s+)?(?:slot|task|routine|reminder|alarm|session)?\s*(?:called|named|for|of|titled|to)?\s*/i, '')
       .replace(/\b(?:for\s+)?\d+(?:\.\d+)?\s*(?:hours?|hrs?)(?:\s*(?:and\s+)?\d+\s*(?:minutes?|mins?))?\b/gi, ' ')
       .replace(/\b(?:for\s+)?\d+\s*(?:minutes?|mins?|min)\b/gi, ' ')
       .replace(/\bwith\s+(?:an?\s+)?(?:alarm|timer|diary|stopwatch|math|verse|shake|easy|medium|hard)(?:\s+(?:challenge|form|and\s+(?:alarm|timer|diary)))*\b/gi, ' ')
@@ -1193,22 +1511,11 @@
     if (!nameStr || nameStr.length < 2) {
       nameStr = flags.alarm ? 'Wake Up' : flags.diary ? 'Pray & Bible' : flags.timer ? 'Study Session' : 'Daily Activity';
     } else {
-      // Title-case first letter cleanly
       nameStr = nameStr.charAt(0).toUpperCase() + nameStr.slice(1);
     }
 
-    // Helpful automatic flag hints when clearly implied by name
     if (/^wake\s*up\b/i.test(nameStr)) flags.alarm = true;
-
-    return {
-      name: nameStr,
-      startTime,
-      endTime,
-      repeatDays,
-      flags,
-      alarmConfig,
-      usedDefaultTime
-    };
+    return { name: nameStr, startTime, endTime, repeatDays, flags, alarmConfig };
   }
 
   function findBestMatchingSlot(queryText, slots) {
@@ -1216,21 +1523,14 @@
     const q = String(queryText || '').toLowerCase().trim();
     if (!q) return null;
 
-    // 1. Exact substring match (longest slot name wins)
     const sortedByNameLen = [...slots].sort((a, b) => (b.name || '').length - (a.name || '').length);
     for (const s of sortedByNameLen) {
       const sName = (s.name || '').toLowerCase().trim();
-      if (sName && (q.includes(sName) || sName.includes(q))) {
-        return s;
-      }
+      if (sName && (q.includes(sName) || sName.includes(q))) return s;
     }
 
-    // 2. Word-overlap fallback
     const stopWords = new Set(['the', 'my', 'slot', 'task', 'routine', 'mark', 'check', 'off', 'done', 'finished', 'completed', 'complete', 'delete', 'remove', 'start', 'timer', 'countdown', 'pomodoro', 'focus', 'mode', 'for', 'a', 'an', 'i', 'did', 'uncheck', 'undo', 'minutes', 'minute', 'min', 'mins', 'hour', 'hours']);
-    const qWords = q
-      .replace(/[^a-z0-9\s]/g, ' ')
-      .split(/\s+/)
-      .filter((w) => w.length >= 2 && !stopWords.has(w));
+    const qWords = q.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2 && !stopWords.has(w));
     if (!qWords.length) return null;
 
     let best = null;
@@ -1241,10 +1541,7 @@
       for (const w of qWords) {
         if (sName.includes(w)) score += 1;
       }
-      if (score > bestScore) {
-        bestScore = score;
-        best = s;
-      }
+      if (score > bestScore) { bestScore = score; best = s; }
     }
     return bestScore > 0 ? best : null;
   }
@@ -1263,9 +1560,7 @@
       const raw = localStorage.getItem(CHECKS_KEY);
       const parsed = raw ? JSON.parse(raw) : {};
       return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch (_) {
-      return {};
-    }
+    } catch (_) { return {}; }
   }
 
   function readPrayersList() {
@@ -1273,19 +1568,18 @@
       const raw = localStorage.getItem(PRAYERS_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
-    } catch (_) {
-      return [];
-    }
+    } catch (_) { return []; }
   }
 
   /* ============================================================
-     4. FLOATING MIC BUTTON & INTERACTIVE VOICE COMPANION SHEET
+     6. FLOATING MIC BUTTON & INTERACTIVE VOICE COMPANION SHEET
      ============================================================ */
   const talkState = {
     isOpen: false,
     isListening: false,
+    isThinking: false,
     interimText: '',
-    pendingAction: null, // null | 'offer_story' | 'after_story' | 'confirm_delete_slot'
+    pendingAction: null, // null | 'offer_story' | 'after_story' | 'offer_lazy_boost' | 'confirm_delete_slot'
     pendingPayload: null,
     messages: [],
     fabEl: null,
@@ -1301,9 +1595,7 @@
 
   function ensureMicFab() {
     injectStyles();
-    if (talkState.fabEl && document.body.contains(talkState.fabEl)) {
-      return talkState.fabEl;
-    }
+    if (talkState.fabEl && document.body.contains(talkState.fabEl)) return talkState.fabEl;
     const fab = document.createElement('button');
     fab.id = 'jonathan-mic-fab';
     fab.type = 'button';
@@ -1321,9 +1613,7 @@
 
   function ensureTalkOverlay() {
     injectStyles();
-    if (talkState.overlayEl && document.body.contains(talkState.overlayEl)) {
-      return talkState.overlayEl;
-    }
+    if (talkState.overlayEl && document.body.contains(talkState.overlayEl)) return talkState.overlayEl;
     const el = document.createElement('div');
     el.id = 'jonathan-talk-overlay';
     el.className = 'talk-overlay';
@@ -1363,18 +1653,17 @@
     const interimEl = talkState.overlayEl.querySelector('#talk-interim-bubble');
 
     if (statusEl) {
-      if (talkState.isListening) statusEl.textContent = 'Listening... speak now';
+      if (talkState.isListening) statusEl.textContent = `Listening (${profile.recognitionLang || 'en-IN'})... speak naturally`;
+      else if (talkState.isThinking) statusEl.textContent = '🧠 Thinking...';
       else if (isCurrentlySpeaking) statusEl.textContent = 'Speaking...';
-      else statusEl.textContent = 'Tap the mic or type a task below';
+      else statusEl.textContent = neuralState.status === 'ready' ? '🧠 Smart AI Active • Speak or type' : '✨ Mini-AI Active • Speak or type';
     }
     if (micBtn) {
       micBtn.classList.toggle('listening', talkState.isListening);
       micBtn.classList.toggle('speaking', !talkState.isListening && isCurrentlySpeaking);
       micBtn.textContent = talkState.isListening ? '⏹' : '🎙️';
     }
-    if (stopSpeakBtn) {
-      stopSpeakBtn.style.display = isCurrentlySpeaking ? 'inline-flex' : 'none';
-    }
+    if (stopSpeakBtn) stopSpeakBtn.style.display = isCurrentlySpeaking ? 'inline-flex' : 'none';
     if (interimEl) {
       if (talkState.interimText) {
         interimEl.style.display = 'block';
@@ -1394,9 +1683,7 @@
       reference: extra.reference || '',
       badge: extra.badge || ''
     });
-    if (talkState.messages.length > 26) {
-      talkState.messages = talkState.messages.slice(-26);
-    }
+    if (talkState.messages.length > 26) talkState.messages = talkState.messages.slice(-26);
     renderTalkFeedAndChips();
   }
 
@@ -1430,6 +1717,12 @@
               { label: '🗑️ Yes, delete it', text: 'Yes, delete it', cls: 'danger' },
               { label: 'Cancel', text: 'No, cancel', cls: '' }
             ]
+          : talkState.pendingAction === 'offer_lazy_boost'
+          ? [
+              { label: '⏳ Start 10m Focus', text: 'Start a 10 minute countdown', cls: 'highlight' },
+              { label: '📖 Tell me a story', text: 'Tell me a Bible story', cls: '' },
+              { label: 'No, I am okay', text: 'No thanks', cls: '' }
+            ]
           : talkState.pendingAction === 'offer_story'
           ? [
               { label: '✅ Yes, tell me a story', text: 'Yes', cls: 'highlight' },
@@ -1443,23 +1736,20 @@
               { label: '📅 What is next?', text: 'What is next on my schedule?', cls: '' }
             ]
           : [
-              { label: '➕ Create Study slot 7–9 AM', text: 'Create a slot for Study from 7 AM to 9 AM with timer', cls: 'highlight' },
-              { label: "⚡ I'm bored", text: "Hey Jonathan, I'm bored", cls: '' },
-              { label: '🙏 Add prayer', text: 'Add prayer for focus and peace in my exams', cls: '' },
-              { label: '🍅 25m Focus', text: 'Start a 25 minute countdown', cls: '' },
-              { label: "📅 What's next?", text: 'What is next on my schedule?', cls: '' },
-              { label: '🌊 I feel anxious', text: 'I feel anxious', cls: '' }
+              { label: '😴 Feeling lazy', text: 'I am feeling lazy today', cls: 'highlight' },
+              { label: '🌊 Feeling anxious', text: 'I feel anxious', cls: '' },
+              { label: "⚡ I'm bored", text: "I'm bored", cls: '' },
+              { label: '➕ Create Study 7-9 AM', text: 'Create a slot for Study from 7 AM to 9 AM with timer', cls: '' },
+              { label: '🙏 Add prayer', text: 'Add prayer for focus and peace in my exams', cls: '' }
             ];
 
       chipsRow.innerHTML = chips
-        .map(
-          (c) => `<button type="button" class="talk-chip ${c.cls}" data-talk-chip="${esc(c.text)}">${c.label}</button>`
-        )
+        .map((c) => `<button type="button" class="talk-chip ${c.cls}" data-talk-chip="${esc(c.text)}">${c.label}</button>`)
         .join('');
 
       chipsRow.querySelectorAll('[data-talk-chip]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          handleUserUtterance(btn.dataset.talkChip, latestCtx);
+          handleUserUtterance(btn.dataset.talkChip, latestCtx, [btn.dataset.talkChip]);
         });
       });
     }
@@ -1470,9 +1760,7 @@
     if (!talkState.isOpen) return;
     const SpeechRec = getSpeechRecognitionCtor();
     if (!SpeechRec) {
-      if (latestCtx) {
-        latestCtx.showToast('Voice input is not supported in this browser — type below instead.');
-      }
+      if (latestCtx) latestCtx.showToast('Voice input is not supported in this browser — type below instead.');
       return;
     }
 
@@ -1481,13 +1769,14 @@
 
     try {
       const rec = new SpeechRec();
-      rec.lang = 'en-US';
+      rec.lang = profile.recognitionLang || 'en-IN';
       rec.interimResults = true;
       rec.continuous = false;
-      rec.maxAlternatives = 1;
+      rec.maxAlternatives = 5;
       talkState.recognition = rec;
 
-      let finalCaptured = '';
+      let finalAlternatives = [];
+      let bestFinalText = '';
 
       rec.onstart = () => {
         talkState.isListening = true;
@@ -1498,11 +1787,21 @@
       rec.onresult = (event) => {
         let interim = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
-          const transcript = event.results[i][0]?.transcript || '';
-          if (event.results[i].isFinal) finalCaptured += transcript;
-          else interim += transcript;
+          const res = event.results[i];
+          if (res.isFinal) {
+            const top = (res[0]?.transcript || '').trim();
+            bestFinalText = (bestFinalText + ' ' + top).trim();
+            for (let a = 0; a < res.length; a++) {
+              const alt = (res[a]?.transcript || '').trim();
+              if (alt && !finalAlternatives.includes(alt)) {
+                finalAlternatives.push(alt);
+              }
+            }
+          } else {
+            interim += res[0]?.transcript || '';
+          }
         }
-        talkState.interimText = (finalCaptured + ' ' + interim).trim();
+        talkState.interimText = (bestFinalText + ' ' + interim).trim();
         syncTalkControlsUI();
       };
 
@@ -1521,14 +1820,15 @@
       };
 
       rec.onend = () => {
-        const spoken = (finalCaptured || talkState.interimText || '').trim();
+        const spoken = (bestFinalText || talkState.interimText || '').trim();
+        const alts = finalAlternatives.length ? finalAlternatives : (spoken ? [spoken] : []);
         talkState.isListening = false;
         talkState.interimText = '';
         talkState.recognition = null;
         syncTalkControlsUI();
 
         if (spoken && talkState.isOpen) {
-          handleUserUtterance(spoken, latestCtx);
+          handleUserUtterance(spoken, latestCtx, alts);
         }
       };
 
@@ -1539,7 +1839,7 @@
     }
   }
 
-  /* ---------- Non-Repeating Pickers & Schedule Reader ---------- */
+  /* ---------- Pickers & Schedule Helpers ---------- */
   async function pickNonRepeatingRecord(storeName, moodFilter, ctx) {
     const all = await ctx.db.getAll(storeName);
     if (!all || !all.length) return null;
@@ -1628,9 +1928,153 @@
   }
 
   /* ============================================================
-     5. INTERACTIVE CONVERSATION & AUTOMATIC TASK EXECUTION BRAIN
+     7. SEMANTIC INTENT EXECUTOR (SHARED BY LAYER 1 & LAYER 2)
      ============================================================ */
-  async function handleUserUtterance(rawText, ctx) {
+  async function executeSemanticIntent(intent, ctx, viaNeural = false) {
+    const name = getDisplayName();
+    const aiTag = viaNeural ? '🧠 Smart AI' : '';
+
+    if (intent === 'mood_lazy') {
+      talkState.pendingAction = 'offer_lazy_boost';
+      const verse = await pickNonRepeatingRecord(ctx.STORES.VERSES, 'strength', ctx);
+      const cleanRef = verse ? (verse.reference || '').replace(/\s*\(KJV\)/i, '') : '';
+      const display = verse
+        ? `It happens to all of us, ${name}—even a tiny 10-minute start breaks laziness!\n\n“${verse.text}”\n\nWant me to start a quick 10-minute focus countdown or tell you an energizing story?`
+        : `It happens to all of us, ${name}! Want me to start a quick 10-minute focus countdown or tell you an energizing Bible story?`;
+      const spoken = verse
+        ? `It is okay ${name}, laziness breaks the moment you take one small step. Listen to ${cleanRef}. ${verse.text} Want me to start a quick 10 minute focus countdown, or tell you a story?`
+        : `It is okay ${name}. Want me to start a quick 10 minute focus countdown or tell you a story?`;
+      jonathanReply(display, spoken, {
+        autoListenAfter: true,
+        card: { badge: aiTag || '🔥 Gentle Push', reference: verse?.reference || '' }
+      });
+      return true;
+    }
+
+    if (intent === 'bored_story') {
+      talkState.pendingAction = 'offer_story';
+      jonathanReply(
+        `Hey ${name}, shall I tell you a Bible story?`,
+        `Hey ${name}, shall I tell you a Bible story?`,
+        { autoListenAfter: true, card: aiTag ? { badge: aiTag } : {} }
+      );
+      return true;
+    }
+
+    if (intent === 'tell_story') {
+      talkState.pendingAction = 'after_story';
+      const story = await pickNonRepeatingRecord(ctx.STORES.STORIES, 'all', ctx);
+      if (!story) {
+        jonathanReply(`Your story library is empty right now, ${name}. Open the Word tab to add stories.`);
+        return true;
+      }
+      const spoken = `${story.title}, from ${story.reference}. ${story.text} ${story.takeaway || ''}`;
+      const display = `${story.text}${story.takeaway ? `\n\nTakeaway: ${story.takeaway}` : ''}`;
+      jonathanReply(display, spoken, {
+        card: { badge: aiTag, title: story.title, reference: story.reference }
+      });
+      return true;
+    }
+
+    if (intent === 'morning_greeting') {
+      talkState.pendingAction = null;
+      const greeting = formatMorningGreeting();
+      const verse = await pickNonRepeatingRecord(ctx.STORES.VERSES, 'morning', ctx);
+      const sched = getTodayScheduleSummary(ctx);
+      const verseLine = verse ? `\n\n“${verse.text}” — ${verse.reference}` : '';
+      const spokenVerse = verse
+        ? ` Here is a verse for your morning from ${(verse.reference || '').replace(/\s*\(KJV\)/i, '')}. ${verse.text}`
+        : '';
+      jonathanReply(`${greeting}${verseLine}\n\n${sched}`, `${greeting}${spokenVerse} ${sched}`, {
+        card: aiTag ? { badge: aiTag } : {}
+      });
+      return true;
+    }
+
+    if (intent === 'check_schedule') {
+      talkState.pendingAction = null;
+      const summary = getTodayScheduleSummary(ctx);
+      jonathanReply(summary, summary, { card: aiTag ? { badge: aiTag } : {} });
+      return true;
+    }
+
+    if (intent === 'music_stop') {
+      talkState.pendingAction = null;
+      if (window.JonathanAudio?.getCurrentItem()) {
+        window.JonathanAudio.stopAndHide();
+        jonathanReply(`Music stopped, ${name}.`);
+      } else {
+        jonathanReply(`No music is playing right now, ${name}.`);
+      }
+      return true;
+    }
+
+    if (intent === 'music_next') {
+      talkState.pendingAction = null;
+      if (window.JonathanAudio?.getCurrentItem()) {
+        window.JonathanAudio.next();
+        const cur = window.JonathanAudio.getCurrentItem();
+        jonathanReply(`Playing next song: ${cur?.title || 'track'}.`);
+      } else {
+        jonathanReply(`No song is queued yet. Say "Play music" to start your library.`);
+      }
+      return true;
+    }
+
+    if (intent === 'music_play') {
+      talkState.pendingAction = null;
+      const allMedia = await ctx.db.getAll(ctx.STORES.MEDIA_LIBRARY);
+      const songs = allMedia.filter((m) => m.type === 'song');
+      if (!songs.length) {
+        jonathanReply(`You haven't added any songs to your Media library yet, ${name}.`);
+        return true;
+      }
+      if (window.JonathanAudio) {
+        const cur = window.JonathanAudio.getCurrentItem();
+        if (cur) {
+          if (!window.JonathanAudio.isPlayingId(cur.id)) window.JonathanAudio.togglePlay();
+          appendTalkMessage('jonathan', `Resuming “${cur.title}”.`);
+        } else {
+          window.JonathanAudio.playSong(songs[0], songs);
+          appendTalkMessage('jonathan', `Playing “${songs[0].title}” in the background.`);
+        }
+      }
+      return true;
+    }
+
+    const moodIntentMap = {
+      mood_anxious: { mood: 'anxious', badge: '🌊 Peace', lead: `Take a slow breath, ${name}. Remember God's promise` },
+      mood_lonely: { mood: 'lonely', badge: '🤝 You Are Not Alone', lead: `You are never truly alone, ${name}. Listen to this` },
+      mood_tired: { mood: 'tired', badge: '🌿 Rest & Renewal', lead: `I hear you, ${name}. When you feel drained, rest in this promise` },
+      mood_discouraged: { mood: 'discouraged', badge: '🌱 Courage', lead: `Don't lose heart, ${name}. Hold on to this word` },
+      mood_grateful: { mood: 'grateful', badge: '🙌 Gratitude', lead: `That is wonderful, ${name}! Let's give thanks with this verse` },
+      mood_strength: { mood: 'strength', badge: '🛡️ Strength', lead: `Stay strong, ${name}. Here is strength for your day` },
+      mood_guidance: { mood: 'guidance', badge: '🧭 Wisdom', lead: `Ask God for wisdom, ${name}. Here is His Word` },
+      give_verse: { mood: 'all', badge: '✨ Daily Word', lead: `Here is a verse for you, ${name}` }
+    };
+
+    const mInfo = moodIntentMap[intent];
+    if (mInfo) {
+      talkState.pendingAction = null;
+      const verse = await pickNonRepeatingRecord(ctx.STORES.VERSES, mInfo.mood, ctx);
+      if (verse) {
+        const cleanRef = (verse.reference || '').replace(/\s*\(KJV\)/i, '');
+        jonathanReply(
+          `“${verse.text}”`,
+          `${mInfo.lead}, from ${cleanRef}. ${verse.text}`,
+          { card: { badge: aiTag ? `${aiTag} • ${mInfo.badge}` : mInfo.badge, reference: verse.reference } }
+        );
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /* ============================================================
+     8. MAIN TWO-LAYER BRAIN & TASK EXECUTOR
+     ============================================================ */
+  async function handleUserUtterance(rawText, ctx, rawAlternatives) {
     const cleanRaw = String(rawText || '').trim();
     if (!cleanRaw || !ctx) return;
 
@@ -1639,25 +2083,35 @@
     appendTalkMessage('user', cleanRaw);
 
     const name = getDisplayName();
-    const stripped = cleanRaw
-      .toLowerCase()
-      .replace(/^(hey|hi|hello|ok|okay)\s+jonathan[,!.\s]*/i, '')
-      .replace(/^jonathan[,!.\s]*/i, '')
-      .trim();
+    const stripWake = (s) =>
+      String(s || '')
+        .replace(/^(hey|hi|hello|ok|okay)\s+jonathan[,!.\s]*/i, '')
+        .replace(/^jonathan[,!.\s]*/i, '')
+        .trim();
 
-    // Clean original-case version without "Hey Jonathan" prefix (preserves capitalization for slot/prayer/diary titles)
-    const cleanBody = cleanRaw
-      .replace(/^(hey|hi|hello|ok|okay)\s+jonathan[,!.\s]*/i, '')
-      .replace(/^jonathan[,!.\s]*/i, '')
-      .trim();
+    const cleanBody = stripWake(cleanRaw);
+    const stripped = cleanBody.toLowerCase();
+
+    // Build all candidate interpretations (top text + up to 4 Chrome alternatives + phonetically fixed forms)
+    const candidateSet = new Set();
+    const rawList = Array.isArray(rawAlternatives) && rawAlternatives.length ? rawAlternatives : [cleanRaw];
+    for (const item of rawList) {
+      const b = stripWake(item);
+      if (b) {
+        candidateSet.add(b.toLowerCase());
+        const fixed = applyPhoneticCorrections(b);
+        if (fixed) candidateSet.add(fixed);
+      }
+    }
+    const candidates = Array.from(candidateSet);
 
     // 0. Bare greeting
     if (!stripped || /^(hey|hi|hello|good afternoon|good evening)$/i.test(stripped)) {
       talkState.pendingAction = null;
       talkState.pendingPayload = null;
       jonathanReply(
-        `Hi ${name}! I'm listening. Ask me to create a slot, mark a task done, add a prayer, start a focus timer, or say "I'm bored" for a Bible story.`,
-        `Hi ${name}! I am listening. How can I help you today?`,
+        `Hi ${name}! Talk naturally to me—tell me how you're feeling (lazy, anxious, bored, tired), or ask me to create slots, add prayers, or start a timer.`,
+        `Hi ${name}! I am listening. How are you feeling, or what can I do for you?`,
         { autoListenAfter: true }
       );
       return;
@@ -1677,123 +2131,118 @@
       const target = talkState.pendingPayload;
       talkState.pendingAction = null;
       talkState.pendingPayload = null;
-
       if (/\b(yes|yeah|yep|yup|sure|confirm|delete|remove|ok|okay|do it)\b/i.test(stripped)) {
         await ctx.db.delete(ctx.STORES.SLOTS, target.slotId);
         try {
           const atts = await ctx.db.getByIndex(ctx.STORES.SLOT_ATTACHMENTS, 'by_slot', target.slotId);
-          for (const att of atts) {
-            await ctx.db.delete(ctx.STORES.SLOT_ATTACHMENTS, att.id);
-          }
+          for (const att of atts) await ctx.db.delete(ctx.STORES.SLOT_ATTACHMENTS, att.id);
         } catch (_) {}
         await ctx.refreshData();
         ctx.rerender();
         ctx.showToast(`Deleted slot: ${target.slotName}`);
-        jonathanReply(
-          `Deleted “${target.slotName}” from your schedule.`,
-          `Done, ${name}. I have deleted ${target.slotName} from your schedule.`,
-          { card: { badge: '🗑️ Slot Deleted' } }
-        );
+        jonathanReply(`Deleted “${target.slotName}” from your schedule.`, `Done, ${name}. I have deleted ${target.slotName}.`, {
+          card: { badge: '🗑️ Slot Deleted' }
+        });
         return;
       }
-
       jonathanReply(`Cancelled — I kept “${target.slotName}” in your schedule.`);
       return;
     }
 
-    // 3. Pending Confirmation: Offer Bible Story ("I'm bored")
-    if (talkState.pendingAction === 'offer_story') {
-      if (/\b(verse|scripture|bible verse)\b/i.test(stripped)) {
-        talkState.pendingAction = null;
-        const verse = await pickNonRepeatingRecord(ctx.STORES.VERSES, 'all', ctx);
-        if (verse) {
-          const cleanRef = (verse.reference || '').replace(/\s*\(KJV\)/i, '');
-          jonathanReply(
-            `“${verse.text}”`,
-            `Here is a verse for you, ${name}. ${cleanRef}. ${verse.text}`,
-            { card: { reference: verse.reference } }
-          );
-          return;
-        }
-      }
-
-      if (/\b(yes|yeah|yep|yup|sure|okay|ok|please|go ahead|tell me|story|read it|do it|of course|definitely)\b/i.test(stripped)) {
-        talkState.pendingAction = 'after_story';
-        const story = await pickNonRepeatingRecord(ctx.STORES.STORIES, 'all', ctx);
-        if (!story) {
-          jonathanReply(`You don't have any stories saved yet, ${name}. Open the Word tab to load or write your stories.`);
-          return;
-        }
-        const spoken = `${story.title}, from ${story.reference}. ${story.text} ${story.takeaway || ''}`;
-        const display = `${story.text}${story.takeaway ? `\n\nTakeaway: ${story.takeaway}` : ''}`;
-        jonathanReply(display, spoken, {
-          card: { title: story.title, reference: story.reference }
-        });
+    // 3. Pending Confirmation: Lazy Boost Offer (10m countdown or story)
+    if (talkState.pendingAction === 'offer_lazy_boost') {
+      talkState.pendingAction = null;
+      if (/\b(story|stories|tell me a story)\b/i.test(stripped)) {
+        await executeSemanticIntent('tell_story', ctx, false);
         return;
       }
+      if (/\b(yes|yeah|yep|sure|okay|ok|start|10|ten|focus|countdown|timer|go ahead|let'?s go)\b/i.test(stripped)) {
+        const slots = ctx.slots || [];
+        const matchedSlot = slots.find((s) => s.flags?.timer) || slots[0];
+        if (matchedSlot) {
+          const now = Date.now();
+          try {
+            localStorage.setItem(
+              FOCUS_CD_KEY,
+              JSON.stringify({
+                mode: 'countdown', pomoPreset: '25_5', slotId: matchedSlot.id, slotName: matchedSlot.name,
+                phase: 'focus', cycle: 1, durationSec: 600, startedAt: now, endsAt: now + 600000
+              })
+            );
+          } catch (_) {}
+          await ctx.refreshData();
+          ctx.rerender();
+          closeTalkSheet(false);
+          if (window.JonathanModules?.media?.openFocusMode) {
+            window.JonathanModules.media.openFocusMode(matchedSlot.id, ctx);
+          }
+          ctx.showToast(`Started 10m kickstart for ${matchedSlot.name}!`);
+          speakWarm(`Awesome ${name}! Starting a 10 minute focus kickstart for ${matchedSlot.name}. You have got this!`);
+          return;
+        }
+      }
+      if (/\b(no|nope|nah|not now|cancel|okay|fine|i am okay)\b/i.test(stripped)) {
+        jonathanReply(`No pressure, ${name}. Take a breath and start whenever you're ready.`);
+        return;
+      }
+    }
 
+    // 4. Pending Confirmation: Offer Bible Story ("I'm bored")
+    if (talkState.pendingAction === 'offer_story') {
+      if (/\b(verse|scripture|bible verse)\b/i.test(stripped)) {
+        await executeSemanticIntent('give_verse', ctx, false);
+        return;
+      }
+      if (/\b(yes|yeah|yep|yup|sure|okay|ok|please|go ahead|tell me|story|read it|do it|of course|definitely)\b/i.test(stripped)) {
+        await executeSemanticIntent('tell_story', ctx, false);
+        return;
+      }
       if (/\b(no|nope|nah|not now|cancel|never mind|maybe later)\b/i.test(stripped)) {
         talkState.pendingAction = null;
         jonathanReply(`No problem, ${name}. I'm right here whenever you want to talk.`);
         return;
       }
-
       talkState.pendingAction = null;
     }
 
     // ============================================================
-    // AUTOMATIC TASK EXECUTION ACTIONS
+    // STRUCTURED AUTOMATIC TASK EXECUTION (SLOTS, PRAYERS, DIARY, TIMERS)
     // ============================================================
 
-    // 4A. Mark Prayer Answered
+    // 5A. Mark Prayer Answered
     if (/\b(mark|set)\b.*\bprayer\b.*\banswered\b/i.test(stripped) || /\bprayer\b.*\b(?:was\s+|is\s+)?answered\b/i.test(stripped)) {
       const prayers = readPrayersList();
       const active = prayers.filter((p) => p.status !== 'answered');
-      const queryPart = stripped
-        .replace(/\b(mark|set|my|the|prayer|request|as|was|is|answered|god)\b/gi, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const match =
-        active.find((p) => queryPart && (p.title || '').toLowerCase().includes(queryPart)) ||
-        (active.length === 1 ? active[0] : null);
-
+      const queryPart = stripped.replace(/\b(mark|set|my|the|prayer|request|as|was|is|answered|god)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+      const match = active.find((p) => queryPart && (p.title || '').toLowerCase().includes(queryPart)) || (active.length === 1 ? active[0] : null);
       if (match) {
-        const updated = prayers.map((p) =>
-          p.id === match.id ? { ...p, status: 'answered', answeredDate: toLocalDateStr() } : p
-        );
+        const updated = prayers.map((p) => (p.id === match.id ? { ...p, status: 'answered', answeredDate: toLocalDateStr() } : p));
         try { localStorage.setItem(PRAYERS_KEY, JSON.stringify(updated)); } catch (_) {}
         await ctx.refreshData();
         ctx.rerender();
         ctx.showToast(`Answered prayer: ${match.title}`);
-        jonathanReply(
-          `Praise God! Moved “${match.title}” to your Answered Prayers wall.`,
-          `Praise God, ${name}! I have marked your prayer for ${match.title} as answered.`,
-          { card: { badge: '✨ Prayer Answered' } }
-        );
+        jonathanReply(`Praise God! Moved “${match.title}” to your Answered Prayers wall.`, `Praise God, ${name}! I marked your prayer for ${match.title} as answered.`, {
+          card: { badge: '✨ Prayer Answered' }
+        });
       } else {
-        jonathanReply(
-          active.length
-            ? `Which active prayer was answered? You currently have: ${active.slice(0, 3).map((p) => p.title).join(', ')}.`
-            : `You don't have any active prayers in your list right now, ${name}.`
-        );
+        jonathanReply(active.length ? `Which active prayer was answered? You have: ${active.slice(0, 3).map((p) => p.title).join(', ')}.` : `You don't have any active prayers right now, ${name}.`);
       }
       return;
     }
 
-    // 4B. Add a Prayer Request (only when NOT explicitly creating a time slot)
+    // 5B. Add Prayer Request
     const looksLikePrayerAdd =
       !(/\bslot\b/i.test(stripped)) &&
       !(/\b(?:at|from)\s+\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?/i.test(stripped)) &&
-      (/\b(add|new|create|save|log)\s+(?:a\s+|my\s+)?prayer(?:\s+request)?\b/i.test(stripped) ||
-        /^pray\s+for\s+.+/i.test(stripped));
+      (/\b(add|new|create|save|log|keep)\s+(?:a\s+|my\s+)?prayer(?:\s+request)?\b/i.test(stripped) || /^pray\s+for\s+.+/i.test(stripped));
 
     if (looksLikePrayerAdd) {
       let prayerTitle = cleanBody
-        .replace(/^(?:please\s+)?(?:add|new|create|save|log)\s+(?:a\s+|my\s+)?prayer(?:\s+request)?\s*(?:for|about|that|:|-)?\s*/i, '')
+        .replace(/^(?:please\s+)?(?:add|new|create|save|log|keep)\s+(?:a\s+|my\s+)?prayer(?:\s+request)?\s*(?:for|about|that|:|-)?\s*/i, '')
         .replace(/^pray\s+for\s+/i, '')
         .trim();
       if (!prayerTitle) {
-        jonathanReply(`What would you like me to add to your prayer list, ${name}? Try saying "Add prayer for family health".`, null, { autoListenAfter: true });
+        jonathanReply(`What would you like me to add to your prayer list, ${name}?`, null, { autoListenAfter: true });
         return;
       }
       prayerTitle = prayerTitle.charAt(0).toUpperCase() + prayerTitle.slice(1);
@@ -1801,29 +2250,20 @@
       const prayers = readPrayersList();
       prayers.unshift({
         id: ctx.db.generateId('prayer'),
-        title: prayerTitle,
-        category,
-        notes: '',
-        status: 'active',
-        prayedCount: 0,
-        lastPrayedDate: '',
-        createdDate: toLocalDateStr(),
-        answeredDate: '',
-        testimony: ''
+        title: prayerTitle, category, notes: '', status: 'active',
+        prayedCount: 0, lastPrayedDate: '', createdDate: toLocalDateStr(), answeredDate: '', testimony: ''
       });
       try { localStorage.setItem(PRAYERS_KEY, JSON.stringify(prayers)); } catch (_) {}
       await ctx.refreshData();
       ctx.rerender();
       ctx.showToast(`Added prayer: ${prayerTitle}`);
-      jonathanReply(
-        `Added “${prayerTitle}” (${category}) to your Prayer List.`,
-        `Done, ${name}. I added ${prayerTitle} to your prayer list under ${category}.`,
-        { card: { badge: '🙏 Prayer Added' } }
-      );
+      jonathanReply(`Added “${prayerTitle}” (${category}) to your Prayer List.`, `Done, ${name}. I added ${prayerTitle} to your prayer list under ${category}.`, {
+        card: { badge: '🙏 Prayer Added' }
+      });
       return;
     }
 
-    // 4C. Log a Quick Diary Entry (when body text is provided)
+    // 5C. Quick Diary Entry
     const diaryWriteMatch = cleanBody.match(
       /^(?:please\s+)?(?:write|add|log|save|record)\s+(?:a\s+|an\s+|in\s+|to\s+)?(?:my\s+)?(?:prayer\s+|bible\s+)?(?:diary|journal)(?:\s+entry)?\s*(?:about|saying|that|:|-)?\s+(.+)$/i
     );
@@ -1831,56 +2271,37 @@
       const noteText = diaryWriteMatch[1].trim();
       const todayStr = toLocalDateStr();
       const nowIso = new Date().toISOString();
-      // Extract Bible book/chapter reference if mentioned (e.g. "Psalm 23", "Romans 8:28")
       const refMatch = noteText.match(/\b([1-3]?\s*[A-Z][a-z]+(?:\s+of\s+[A-Z][a-z]+)?\s+\d+(?::\d+(?:[-–]\d+)?)?)\b/);
       const passageStr = refMatch ? refMatch[1] : 'Daily Voice Reflection';
-
-      const record = {
+      await ctx.db.put(ctx.STORES.DIARY_ENTRIES, {
         id: ctx.db.generateId('diary'),
-        date: todayStr,
-        passage: passageStr,
-        reading: passageStr,
-        bibleReading: passageStr,
-        message: noteText,
-        godMessage: noteText,
-        reflection: noteText,
-        prayer: noteText,
-        prayerNote: noteText,
-        createdAt: nowIso,
-        updatedAt: nowIso
-      };
-      await ctx.db.put(ctx.STORES.DIARY_ENTRIES, record);
+        date: todayStr, passage: passageStr, reading: passageStr, bibleReading: passageStr,
+        message: noteText, godMessage: noteText, reflection: noteText, prayer: noteText, prayerNote: noteText,
+        createdAt: nowIso, updatedAt: nowIso
+      });
       await ctx.refreshData();
       ctx.rerender();
       ctx.showToast('Diary entry saved!');
-      jonathanReply(
-        `Saved your diary reflection for today:\n“${noteText}”`,
-        `Saved to your diary, ${name}.`,
-        { card: { badge: '📖 Diary Saved', reference: passageStr } }
-      );
+      jonathanReply(`Saved your diary reflection for today:\n“${noteText}”`, `Saved to your diary, ${name}.`, {
+        card: { badge: '📖 Diary Saved', reference: passageStr }
+      });
       return;
     }
 
-    // 4D. Create a New Slot Automatically
+    // 5D. Create a New Slot Automatically
     const hasTimePhrase = /\b(?:at|from)\s+\d{1,2}(?::\d{2})?\b|\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/i.test(stripped);
     const wantsCreateSlot =
-      /\b(create|add|make|schedule|set|new)\b.*\b(slot|task|routine|reminder|alarm|session)\b/i.test(stripped) ||
-      (hasTimePhrase && /^(?:please\s+)?(?:can\s+you\s+)?(?:create|add|make|schedule|set|put)\b/i.test(stripped));
+      /\b(create|add|make|schedule|set|keep|new|remind\s+me)\b.*\b(slot|task|routine|reminder|alarm|session)\b/i.test(stripped) ||
+      (hasTimePhrase && /^(?:please\s+)?(?:can\s+you\s+)?(?:create|add|make|schedule|set|put|keep|remind\s+me)\b/i.test(stripped));
 
     if (wantsCreateSlot) {
       const parsed = parseSlotCommand(cleanBody);
       const nowIso = new Date().toISOString();
       const record = {
         id: ctx.db.generateId('slot'),
-        name: parsed.name,
-        startTime: parsed.startTime,
-        endTime: parsed.endTime,
-        repeatDays: parsed.repeatDays,
-        notes: '',
-        flags: parsed.flags,
-        alarmConfig: parsed.alarmConfig,
-        createdAt: nowIso,
-        updatedAt: nowIso
+        name: parsed.name, startTime: parsed.startTime, endTime: parsed.endTime,
+        repeatDays: parsed.repeatDays, notes: '', flags: parsed.flags, alarmConfig: parsed.alarmConfig,
+        createdAt: nowIso, updatedAt: nowIso
       };
       await ctx.db.put(ctx.STORES.SLOTS, record);
       await ctx.refreshData();
@@ -1897,20 +2318,19 @@
       const flagSuffix = flagNames.length ? ` with ${flagNames.join(', ')}` : '';
       const daysLabel = formatDaysLabel(record.repeatDays);
 
-      const summary = `Created “${record.name}” (${timeRangeLabel}, ${daysLabel}${flagSuffix}).`;
       jonathanReply(
-        summary,
+        `Created “${record.name}” (${timeRangeLabel}, ${daysLabel}${flagSuffix}).`,
         `Done, ${name}. I created ${record.name} ${timeRangeLabel}, ${daysLabel}${flagSuffix}.`,
         { card: { badge: '✅ Slot Created' } }
       );
       return;
     }
 
-    // 4E. Delete a Slot (Asks for Safe Confirmation First)
+    // 5E. Delete a Slot (Safe Confirmation)
     if (/\b(delete|remove)\b/i.test(stripped) && (/\bslot\b/i.test(stripped) || findBestMatchingSlot(stripped, ctx.slots))) {
       const targetSlot = findBestMatchingSlot(stripped, ctx.slots);
       if (!targetSlot) {
-        jonathanReply(`I couldn't find which slot to delete, ${name}. Say the exact slot name, like "Delete slot Walk".`);
+        jonathanReply(`Which slot should I delete, ${name}? Say the slot's name, like "Delete slot Walk".`);
         return;
       }
       talkState.pendingAction = 'confirm_delete_slot';
@@ -1923,7 +2343,7 @@
       return;
     }
 
-    // 4F. Mark Slot Done / Check Off (or Uncheck)
+    // 5F. Check Off / Uncheck Slot
     const wantsUndoCheck = /\b(uncheck|undo|mark\s+.+\s+incomplete|not\s+done)\b/i.test(stripped);
     const wantsCheckDone =
       wantsUndoCheck ||
@@ -1932,40 +2352,29 @@
 
     if (wantsCheckDone) {
       const todayKey = ALL_WEEKDAYS[new Date().getDay()];
-      const todaysSlots = (ctx.slots || []).filter(
-        (s) => Array.isArray(s.repeatDays) && s.repeatDays.includes(todayKey)
-      );
-      const matched =
-        findBestMatchingSlot(stripped, todaysSlots) ||
-        findBestMatchingSlot(stripped, ctx.slots || []);
-
+      const todaysSlots = (ctx.slots || []).filter((s) => Array.isArray(s.repeatDays) && s.repeatDays.includes(todayKey));
+      const matched = findBestMatchingSlot(stripped, todaysSlots) || findBestMatchingSlot(stripped, ctx.slots || []);
       if (!matched) {
         jonathanReply(`I couldn't find that slot in your schedule, ${name}. Try saying "Mark Exercise done" with your slot's name.`);
         return;
       }
-
       const todayStr = toLocalDateStr();
       const map = readChecksMap();
       const cur = Array.isArray(map[todayStr]) ? [...map[todayStr]] : [];
       const idx = cur.indexOf(matched.id);
-      if (wantsUndoCheck) {
-        if (idx >= 0) cur.splice(idx, 1);
-      } else {
-        if (idx < 0) cur.push(matched.id);
-      }
+      if (wantsUndoCheck) { if (idx >= 0) cur.splice(idx, 1); }
+      else { if (idx < 0) cur.push(matched.id); }
       if (cur.length === 0) delete map[todayStr];
       else map[todayStr] = cur;
       try { localStorage.setItem(CHECKS_KEY, JSON.stringify(map)); } catch (_) {}
-
       await ctx.refreshData();
       ctx.rerender();
 
       const doneCount = todaysSlots.filter((s) => cur.includes(s.id)).length;
       const totalCount = todaysSlots.length || (ctx.slots || []).length;
-
       if (wantsUndoCheck) {
         ctx.showToast(`Unchecked: ${matched.name}`);
-        jonathanReply(`Unchecked “${matched.name}” for today.`, `Okay, I unchecked ${matched.name} for today.`);
+        jonathanReply(`Unchecked “${matched.name}” for today.`);
       } else {
         ctx.showToast(`Checked off: ${matched.name}`);
         jonathanReply(
@@ -1977,13 +2386,12 @@
       return;
     }
 
-    // 4G. Stop Running Timer / Countdown / Pomodoro
+    // 5G. Stop Running Timer
     if (/\b(stop|end|finish)\s+(?:the\s+|my\s+)?(?:active\s+|current\s+|running\s+|study\s+|focus\s+)?(?:timer|stopwatch|countdown|pomodoro)\b/i.test(stripped)) {
       let stoppedAny = false;
       let savedSlotName = '';
       let savedDuration = 0;
 
-      // Check Stopwatch Timer
       try {
         const rawT = localStorage.getItem(ACTIVE_TIMER_KEY);
         const activeT = rawT ? JSON.parse(rawT) : null;
@@ -1992,22 +2400,14 @@
           const duration = Math.max(1, Math.round((endedAt - activeT.startedAt) / 1000));
           const startDate = new Date(activeT.startedAt);
           await ctx.db.put(ctx.STORES.TIMER_SESSIONS, {
-            id: ctx.db.generateId('session'),
-            slotId: activeT.slotId,
-            slotName: activeT.slotName,
-            date: toLocalDateStr(startDate),
-            startTime: startDate.toISOString(),
-            endTime: new Date(endedAt).toISOString(),
-            duration
+            id: ctx.db.generateId('session'), slotId: activeT.slotId, slotName: activeT.slotName,
+            date: toLocalDateStr(startDate), startTime: startDate.toISOString(), endTime: new Date(endedAt).toISOString(), duration
           });
           localStorage.removeItem(ACTIVE_TIMER_KEY);
-          stoppedAny = true;
-          savedSlotName = activeT.slotName;
-          savedDuration = duration;
+          stoppedAny = true; savedSlotName = activeT.slotName; savedDuration = duration;
         }
       } catch (_) {}
 
-      // Check Focus Countdown / Pomodoro
       if (!stoppedAny) {
         try {
           const rawCd = localStorage.getItem(FOCUS_CD_KEY);
@@ -2018,13 +2418,8 @@
             if (activeCd.phase === 'focus') {
               const startDate = new Date(activeCd.startedAt);
               await ctx.db.put(ctx.STORES.TIMER_SESSIONS, {
-                id: ctx.db.generateId('session'),
-                slotId: activeCd.slotId,
-                slotName: activeCd.slotName,
-                date: toLocalDateStr(startDate),
-                startTime: startDate.toISOString(),
-                endTime: new Date(endedAt).toISOString(),
-                duration
+                id: ctx.db.generateId('session'), slotId: activeCd.slotId, slotName: activeCd.slotName,
+                date: toLocalDateStr(startDate), startTime: startDate.toISOString(), endTime: new Date(endedAt).toISOString(), duration
               });
               savedDuration = duration;
             }
@@ -2040,25 +2435,19 @@
         ctx.rerender();
         const durWords = savedDuration ? formatDurationWords(savedDuration) : 'your session';
         ctx.showToast(`Timer saved (${durWords})`);
-        jonathanReply(
-          `Stopped and saved ${durWords} for “${savedSlotName}”.`,
-          `Well done, ${name}. I stopped the timer and saved ${durWords} for ${savedSlotName}.`,
-          { card: { badge: '⏱️ Session Saved' } }
-        );
+        jonathanReply(`Stopped and saved ${durWords} for “${savedSlotName}”.`, `Well done, ${name}. I stopped the timer and saved ${durWords} for ${savedSlotName}.`, {
+          card: { badge: '⏱️ Session Saved' }
+        });
       } else {
         jonathanReply(`No timer is running right now, ${name}.`);
       }
       return;
     }
 
-    // 4H. Start Countdown / Pomodoro / Timer / Focus Mode
+    // 5H. Start Countdown / Pomodoro / Timer / Focus Mode
     if (/\b(focus\s+mode|start\s+focus|start\s+(?:a\s+|my\s+)?(?:\d+\s*(?:min|minute|minutes|hour|hours)\s+)?(?:timer|stopwatch|countdown|pomodoro)|pomodoro|countdown)\b/i.test(stripped)) {
       const slots = ctx.slots || [];
-      const matchedSlot =
-        findBestMatchingSlot(stripped, slots) ||
-        slots.find((s) => s.flags?.timer) ||
-        slots[0];
-
+      const matchedSlot = findBestMatchingSlot(stripped, slots) || slots.find((s) => s.flags?.timer) || slots[0];
       if (!matchedSlot) {
         jonathanReply(`Create a slot first, ${name}—for example say "Create a slot for Study at 7 AM with timer".`);
         return;
@@ -2069,271 +2458,102 @@
       const isCountdown = !isPomo && (/\bcountdown\b/i.test(stripped) || durMins > 0);
       const isStopwatch = !isPomo && !isCountdown && /\b(start\s+(?:a\s+|my\s+)?(?:study\s+)?timer|stopwatch)\b/i.test(stripped);
 
-      if (isPomo) {
-        const use50 = /\b50\b/.test(stripped);
-        const mins = use50 ? 50 : 25;
+      if (isPomo || isCountdown) {
+        const use50 = isPomo && /\b50\b/.test(stripped);
+        const mins = isPomo ? (use50 ? 50 : 25) : Math.min(240, Math.max(1, durMins || 25));
         const now = Date.now();
         try {
           localStorage.setItem(
             FOCUS_CD_KEY,
             JSON.stringify({
-              mode: 'pomodoro',
-              pomoPreset: use50 ? '50_10' : '25_5',
-              slotId: matchedSlot.id,
-              slotName: matchedSlot.name,
-              phase: 'focus',
-              cycle: 1,
-              durationSec: mins * 60,
-              startedAt: now,
-              endsAt: now + mins * 60 * 1000
+              mode: isPomo ? 'pomodoro' : 'countdown', pomoPreset: use50 ? '50_10' : '25_5',
+              slotId: matchedSlot.id, slotName: matchedSlot.name, phase: 'focus', cycle: 1,
+              durationSec: mins * 60, startedAt: now, endsAt: now + mins * 60 * 1000
             })
           );
         } catch (_) {}
         await ctx.refreshData();
         ctx.rerender();
         closeTalkSheet(false);
-        if (window.JonathanModules?.media?.openFocusMode) {
-          window.JonathanModules.media.openFocusMode(matchedSlot.id, ctx);
-        }
-        ctx.showToast(`Started ${mins}m Pomodoro for ${matchedSlot.name}`);
-        speakWarm(`Starting your ${mins} minute Pomodoro for ${matchedSlot.name}, ${name}. Stay focused!`);
-        return;
-      }
-
-      if (isCountdown) {
-        const mins = Math.min(240, Math.max(1, durMins || 25));
-        const now = Date.now();
-        try {
-          localStorage.setItem(
-            FOCUS_CD_KEY,
-            JSON.stringify({
-              mode: 'countdown',
-              pomoPreset: '25_5',
-              slotId: matchedSlot.id,
-              slotName: matchedSlot.name,
-              phase: 'focus',
-              cycle: 1,
-              durationSec: mins * 60,
-              startedAt: now,
-              endsAt: now + mins * 60 * 1000
-            })
-          );
-        } catch (_) {}
-        await ctx.refreshData();
-        ctx.rerender();
-        closeTalkSheet(false);
-        if (window.JonathanModules?.media?.openFocusMode) {
-          window.JonathanModules.media.openFocusMode(matchedSlot.id, ctx);
-        }
-        ctx.showToast(`Started ${mins}m countdown for ${matchedSlot.name}`);
-        speakWarm(`Starting a ${mins} minute countdown for ${matchedSlot.name}, ${name}.`);
+        if (window.JonathanModules?.media?.openFocusMode) window.JonathanModules.media.openFocusMode(matchedSlot.id, ctx);
+        ctx.showToast(`Started ${mins}m ${isPomo ? 'Pomodoro' : 'countdown'} for ${matchedSlot.name}`);
+        speakWarm(`Starting your ${mins} minute ${isPomo ? 'Pomodoro' : 'countdown'} for ${matchedSlot.name}, ${name}.`);
         return;
       }
 
       if (isStopwatch) {
         try {
-          localStorage.setItem(
-            ACTIVE_TIMER_KEY,
-            JSON.stringify({
-              slotId: matchedSlot.id,
-              slotName: matchedSlot.name,
-              startedAt: Date.now()
-            })
-          );
+          localStorage.setItem(ACTIVE_TIMER_KEY, JSON.stringify({ slotId: matchedSlot.id, slotName: matchedSlot.name, startedAt: Date.now() }));
         } catch (_) {}
         await ctx.refreshData();
         ctx.rerender();
         closeTalkSheet(false);
-        if (window.JonathanModules?.media?.openFocusMode) {
-          window.JonathanModules.media.openFocusMode(matchedSlot.id, ctx);
-        }
+        if (window.JonathanModules?.media?.openFocusMode) window.JonathanModules.media.openFocusMode(matchedSlot.id, ctx);
         ctx.showToast(`Timer started for ${matchedSlot.name}`);
         speakWarm(`Timer started for ${matchedSlot.name}, ${name}.`);
         return;
       }
 
-      // Plain "Open Focus Mode"
       closeTalkSheet(false);
-      if (window.JonathanModules?.media?.openFocusMode) {
-        window.JonathanModules.media.openFocusMode(matchedSlot.id, ctx);
-      }
+      if (window.JonathanModules?.media?.openFocusMode) window.JonathanModules.media.openFocusMode(matchedSlot.id, ctx);
       ctx.showToast(`Opened Focus Mode for ${matchedSlot.name}`);
       return;
     }
 
-    // 4I. App Navigation Shortcuts
-    if (/\b(open|go\s+to|show)\s+(?:my\s+)?prayer\s+list\b/i.test(stripped)) {
-      closeTalkSheet(false);
-      if (ctx.openPrayerList) ctx.openPrayerList();
-      else ctx.switchTab('diary');
-      return;
-    }
-    if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:timer\s+history|study\s+history|history)\b/i.test(stripped)) {
-      closeTalkSheet(false);
-      ctx.openTimerHistory();
-      return;
-    }
-    if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:settings|backup|profile|voice\s+settings)\b/i.test(stripped)) {
-      closeTalkSheet(false);
-      if (ctx.openSystemSettings) ctx.openSystemSettings();
-      else ctx.switchTab('more');
-      return;
-    }
+    // 5I. Navigation Shortcuts
+    if (/\b(open|go\s+to|show)\s+(?:my\s+)?prayer\s+list\b/i.test(stripped)) { closeTalkSheet(false); if (ctx.openPrayerList) ctx.openPrayerList(); else ctx.switchTab('diary'); return; }
+    if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:timer\s+history|study\s+history|history)\b/i.test(stripped)) { closeTalkSheet(false); ctx.openTimerHistory(); return; }
+    if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:settings|backup|profile|voice\s+settings)\b/i.test(stripped)) { closeTalkSheet(false); if (ctx.openSystemSettings) ctx.openSystemSettings(); else ctx.switchTab('more'); return; }
     if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:diary|journal)\b/i.test(stripped) || /^write\s+(?:a\s+|my\s+)?diary$/i.test(stripped)) {
       closeTalkSheet(false);
-      if (/\bwrite\b/i.test(stripped) && window.JonathanModules?.diary?.openWriteForm) {
-        window.JonathanModules.diary.openWriteForm();
-      }
+      if (/\bwrite\b/i.test(stripped) && window.JonathanModules?.diary?.openWriteForm) window.JonathanModules.diary.openWriteForm();
       ctx.switchTab('diary');
       return;
     }
-    if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:media|music\s+library|songs)\b/i.test(stripped)) {
-      closeTalkSheet(false);
-      ctx.switchTab('media');
-      return;
-    }
-    if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:word|verses|stories)\b/i.test(stripped)) {
-      closeTalkSheet(false);
-      ctx.switchTab('word');
-      return;
-    }
-    if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:today|home|schedule)\b/i.test(stripped)) {
-      closeTalkSheet(false);
-      ctx.switchTab('today');
-      return;
+    if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:media|music\s+library|songs)\b/i.test(stripped)) { closeTalkSheet(false); ctx.switchTab('media'); return; }
+    if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:word|verses|stories)\b/i.test(stripped)) { closeTalkSheet(false); ctx.switchTab('word'); return; }
+    if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:today|home|schedule)\b/i.test(stripped)) { closeTalkSheet(false); ctx.switchTab('today'); return; }
+
+    // ============================================================
+    // LAYER 1: INSTANT MINI-AI (TF-IDF + FUZZY PHONETICS — 0 MB)
+    // ============================================================
+    const l1 = miniAiModel.classifyCandidates(candidates);
+    if (l1.intent && l1.score >= 0.42) {
+      const handled = await executeSemanticIntent(l1.intent, ctx, false);
+      if (handled) return;
     }
 
     // ============================================================
-    // CONVERSATIONAL COMPANION FLOWS (STORIES, VERSES, MUSIC, SCHEDULE)
+    // LAYER 2: ON-DEVICE NEURAL SEMANTIC BRAIN (Transformers.js v4)
     // ============================================================
+    if (neuralState.status === 'ready') {
+      talkState.isThinking = true;
+      syncTalkControlsUI();
+      const l2 = await classifyWithNeuralBrain(candidates);
+      talkState.isThinking = false;
+      syncTalkControlsUI();
 
-    // 5. "I'm bored" -> Ask first & auto-open mic for "Yes"
-    if (/\b(bored|boring|nothing to do|entertain me)\b/i.test(stripped)) {
-      talkState.pendingAction = 'offer_story';
-      jonathanReply(
-        `Hey ${name}, shall I tell you a Bible story?`,
-        `Hey ${name}, shall I tell you a Bible story?`,
-        { autoListenAfter: true }
-      );
-      return;
-    }
-
-    // 6. Direct Story Request
-    if (/\b(story|stories|another story|read a story|tell me a story)\b/i.test(stripped)) {
-      talkState.pendingAction = 'after_story';
-      const story = await pickNonRepeatingRecord(ctx.STORES.STORIES, 'all', ctx);
-      if (!story) {
-        jonathanReply(`Your story library is empty right now, ${name}. Open the Word tab to add stories.`);
-        return;
-      }
-      const spoken = `${story.title}, from ${story.reference}. ${story.text} ${story.takeaway || ''}`;
-      const display = `${story.text}${story.takeaway ? `\n\nTakeaway: ${story.takeaway}` : ''}`;
-      jonathanReply(display, spoken, {
-        card: { title: story.title, reference: story.reference }
-      });
-      return;
-    }
-
-    // 7. Good Morning Greeting
-    if (/\b(good morning|morning greeting|wake me up|greet me)\b/i.test(stripped)) {
-      talkState.pendingAction = null;
-      const greeting = formatMorningGreeting();
-      const verse = await pickNonRepeatingRecord(ctx.STORES.VERSES, 'morning', ctx);
-      const sched = getTodayScheduleSummary(ctx);
-      const verseLine = verse ? `\n\n“${verse.text}” — ${verse.reference}` : '';
-      const spokenVerse = verse
-        ? ` Here is a verse for your morning from ${(verse.reference || '').replace(/\s*\(KJV\)/i, '')}. ${verse.text}`
-        : '';
-      jonathanReply(`${greeting}${verseLine}\n\n${sched}`, `${greeting}${spokenVerse} ${sched}`);
-      return;
-    }
-
-    // 8. Schedule / What's next
-    if (/\b(schedule|what'?s next|what is next|next slot|today'?s plan|timetable|routine|what do i have)\b/i.test(stripped)) {
-      talkState.pendingAction = null;
-      const summary = getTodayScheduleSummary(ctx);
-      jonathanReply(summary, summary);
-      return;
-    }
-
-    // 9. Music Controls (Persistent Audio Engine)
-    if (/\b(pause music|stop music|pause song|stop song|pause audio)\b/i.test(stripped)) {
-      talkState.pendingAction = null;
-      if (window.JonathanAudio?.getCurrentItem()) {
-        window.JonathanAudio.stopAndHide();
-        jonathanReply(`Music stopped, ${name}.`);
-      } else {
-        jonathanReply(`No music is playing right now, ${name}.`);
-      }
-      return;
-    }
-
-    if (/\b(next song|next track|skip song)\b/i.test(stripped)) {
-      talkState.pendingAction = null;
-      if (window.JonathanAudio?.getCurrentItem()) {
-        window.JonathanAudio.next();
-        const cur = window.JonathanAudio.getCurrentItem();
-        jonathanReply(`Playing next song: ${cur?.title || 'track'}.`);
-      } else {
-        jonathanReply(`No song is queued yet. Say "Play music" to start your library.`);
-      }
-      return;
-    }
-
-    if (/\b(play music|play song|play a song|play my songs|music)\b/i.test(stripped)) {
-      talkState.pendingAction = null;
-      const allMedia = await ctx.db.getAll(ctx.STORES.MEDIA_LIBRARY);
-      const songs = allMedia.filter((m) => m.type === 'song');
-      if (!songs.length) {
-        jonathanReply(`You haven't added any songs to your Media library yet, ${name}.`);
-        return;
-      }
-      if (window.JonathanAudio) {
-        const cur = window.JonathanAudio.getCurrentItem();
-        if (cur) {
-          if (!window.JonathanAudio.isPlayingId(cur.id)) window.JonathanAudio.togglePlay();
-          appendTalkMessage('jonathan', `Resuming “${cur.title}”.`);
-        } else {
-          window.JonathanAudio.playSong(songs[0], songs);
-          appendTalkMessage('jonathan', `Playing “${songs[0].title}” in the background.`);
-        }
-      }
-      return;
-    }
-
-    // 10. Mood-Matched Bible Verses
-    const moodRules = [
-      { mood: 'anxious', lead: `Take a slow breath, ${name}. Remember God's promise`, rx: /\b(anxious|anxiety|worried|worry|stress|stressed|nervous|scared|afraid|fear|panic)\b/i },
-      { mood: 'lonely', lead: `You are never truly alone, ${name}. Listen to this`, rx: /\b(lonely|alone|isolated|nobody)\b/i },
-      { mood: 'tired', lead: `I hear you, ${name}. When you feel drained, rest in this promise`, rx: /\b(tired|exhausted|sleepy|weary|drained|fatigue|burnout)\b/i },
-      { mood: 'discouraged', lead: `Don't lose heart, ${name}. Hold on to this word`, rx: /\b(discouraged|sad|down|depressed|hopeless|failed|hard day|tough day|give up|upset)\b/i },
-      { mood: 'grateful', lead: `That is wonderful, ${name}! Let's give thanks with this verse`, rx: /\b(grateful|thankful|blessed|happy|joy|praise)\b/i },
-      { mood: 'strength', lead: `Stay strong, ${name}. Here is strength for your day`, rx: /\b(strength|strong|courage|exam|study|focus|motivate|motivation)\b/i },
-      { mood: 'guidance', lead: `Ask God for wisdom, ${name}. Here is His Word`, rx: /\b(guidance|confused|lost|decision|wisdom|direction)\b/i },
-      { mood: 'all', lead: `Here is a verse for you, ${name}`, rx: /\b(verse|scripture|word of god|encourage|bible)\b/i }
-    ];
-
-    for (const rule of moodRules) {
-      if (rule.rx.test(stripped)) {
-        talkState.pendingAction = null;
-        const verse = await pickNonRepeatingRecord(ctx.STORES.VERSES, rule.mood, ctx);
-        if (verse) {
-          const cleanRef = (verse.reference || '').replace(/\s*\(KJV\)/i, '');
-          jonathanReply(
-            `“${verse.text}”`,
-            `${rule.lead}, from ${cleanRef}. ${verse.text}`,
-            { card: { reference: verse.reference } }
-          );
-          return;
-        }
+      if (l2.intent && l2.score >= 0.43) {
+        const handled = await executeSemanticIntent(l2.intent, ctx, true);
+        if (handled) return;
       }
     }
 
-    // 11. Helpful Fallback Listing Voice Actions
+    // Soft Layer 1 fallback if neural isn't downloaded yet & L1 had a reasonable signal
+    if (l1.intent && l1.score >= 0.28) {
+      const handled = await executeSemanticIntent(l1.intent, ctx, false);
+      if (handled) return;
+    }
+
+    // Final warm companion fallback
     talkState.pendingAction = null;
+    const neuralHint =
+      neuralState.status !== 'ready'
+        ? '\n\nTip: Download the optional Smart Neural Brain (~23 MB) in More → System & Backup for even deeper understanding!'
+        : '';
     jonathanReply(
-      `I heard you, ${name}. Here are things I can do right away:\n• "Create a slot for Study at 7 AM to 9 AM with timer"\n• "Mark Exercise done"\n• "Add prayer for family health"\n• "Write diary: Read Psalm 23, felt God's peace"\n• "Start a 25 minute countdown"\n• "Hey Jonathan, I'm bored"`,
-      `I heard you, ${name}. You can ask me to create a slot, check off a task, add a prayer, start a countdown, or say I am bored for a Bible story.`
+      `I heard “${cleanRaw}”, ${name}. You can speak naturally about how you feel (lazy, anxious, tired, bored, confused) or ask me to create slots, check off tasks, add prayers, or start a timer.${neuralHint}`,
+      `I heard you, ${name}. Tell me how you are feeling, or ask me to create a slot, add a prayer, or start a focus timer.`
     );
   }
 
@@ -2348,10 +2568,8 @@
       const name = getDisplayName();
       talkState.messages.push({
         sender: 'jonathan',
-        text: `Hi ${name}! Talk or type a command—I can create slots, check off tasks, add prayers, log diary notes, start focus timers, or tell you a Bible story.`,
-        title: '',
-        reference: '',
-        badge: ''
+        text: `Hi ${name}! Speak naturally—tell me how you're feeling (lazy, anxious, bored, tired) or ask me to create slots, add prayers, or start a timer.`,
+        title: '', reference: '', badge: ''
       });
     }
 
@@ -2379,13 +2597,7 @@
           </div>
 
           <form class="talk-text-form" id="talk-text-form">
-            <input
-              id="talk-text-input"
-              class="talk-text-input"
-              type="text"
-              placeholder='Type a task: "Create slot Study 7-9 AM"...'
-              autocomplete="off"
-            />
+            <input id="talk-text-input" class="talk-text-input" type="text" placeholder='Talk naturally or type a task...' autocomplete="off" />
             <button type="submit" class="btn btn-primary" style="padding:8px 14px;font-size:0.84rem;">Send</button>
           </form>
         </div>
@@ -2403,47 +2615,30 @@
     } catch (_) {}
 
     overlay.querySelector('#talk-close-btn').addEventListener('click', () => closeTalkSheet(false));
-
     overlay.querySelector('#talk-clear-btn').addEventListener('click', () => {
       stopSpeaking();
       stopListening();
       talkState.pendingAction = null;
       talkState.pendingPayload = null;
-      talkState.messages = [
-        {
-          sender: 'jonathan',
-          text: `Fresh start, ${getDisplayName()}! Tell me a task or how you're feeling.`,
-          title: '',
-          reference: '',
-          badge: ''
-        }
-      ];
+      talkState.messages = [{ sender: 'jonathan', text: `Fresh start, ${getDisplayName()}! What's on your mind?`, title: '', reference: '', badge: '' }];
       renderTalkFeedAndChips();
     });
-
-    overlay.querySelector('#talk-stop-voice-btn').addEventListener('click', () => {
-      stopSpeaking();
-    });
-
+    overlay.querySelector('#talk-stop-voice-btn').addEventListener('click', stopSpeaking);
     overlay.querySelector('#talk-mic-btn').addEventListener('click', () => {
       if (talkState.isListening) stopListening();
       else startListening();
     });
-
     overlay.querySelector('#talk-text-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const inp = overlay.querySelector('#talk-text-input');
       const val = (inp?.value || '').trim();
       if (!val) return;
       inp.value = '';
-      handleUserUtterance(val, latestCtx);
+      handleUserUtterance(val, latestCtx, [val]);
     });
 
     renderTalkFeedAndChips();
-
-    if (autoListen && getSpeechRecognitionCtor()) {
-      startListening();
-    }
+    if (autoListen && getSpeechRecognitionCtor()) startListening();
   }
 
   function closeTalkSheet(fromPopState = false) {
@@ -2456,7 +2651,6 @@
       talkState.overlayEl.innerHTML = '';
     }
     document.body.style.overflow = '';
-
     if (!fromPopState && talkState.pushedHistory) {
       talkState.pushedHistory = false;
       try { history.back(); } catch (_) {}
@@ -2464,12 +2658,13 @@
   }
 
   /* ============================================================
-     6. PROFILE & TWO-VOICE SETTINGS CARD (INSIDE MORE -> SYSTEM)
+     9. PROFILE, ACCENT & SMART NEURAL BRAIN CARDS (MORE -> SYSTEM)
      ============================================================ */
   function renderProfileCard(ctx) {
     injectStyles();
     const esc = ctx.escapeHtml;
     const persona = profile.voicePersona || 'manly_divine';
+    const recLang = profile.recognitionLang || 'en-IN';
 
     return `
       <section class="card">
@@ -2478,31 +2673,28 @@
           <span class="badge-ok">On-Device</span>
         </div>
         <p class="muted" style="font-size:0.84rem;margin-bottom:12px;">
-          Personalize your name, pick your favorite smooth voice style, and customize your morning alarm greeting.
+          Personalize your name, voice style, speech accent, and morning greeting.
         </p>
 
         <form id="profile-settings-form">
           <div class="form-group">
             <label class="form-label" for="prof-name-input">Your Name</label>
-            <input
-              id="prof-name-input"
-              class="form-input"
-              type="text"
-              placeholder="e.g., Srujan"
-              value="${esc(profile.name)}"
-            />
+            <input id="prof-name-input" class="form-input" type="text" placeholder="e.g., Srujan" value="${esc(profile.name)}" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="prof-reclang-select">Voice Listening Accent</label>
+            <select id="prof-reclang-select" class="form-select">
+              <option value="en-IN" ${recLang === 'en-IN' ? 'selected' : ''}>🇮🇳 English (India) — Best for Indian accents</option>
+              <option value="en-US" ${recLang === 'en-US' ? 'selected' : ''}>🇺🇸 English (US)</option>
+              <option value="en-GB" ${recLang === 'en-GB' ? 'selected' : ''}>🇬🇧 English (UK)</option>
+            </select>
           </div>
 
           <div class="form-group">
             <label class="form-label">Voice Style</label>
             ${renderPersonaCardsHtml(persona)}
-            <div
-              class="voice-match-hint"
-              id="prof-voice-hint"
-              data-voice-match-hint
-              data-persona-id="${esc(persona)}"
-              data-voice-uri="${esc(profile.voiceURI)}"
-            >
+            <div class="voice-match-hint" id="prof-voice-hint" data-voice-match-hint data-persona-id="${esc(persona)}" data-voice-uri="${esc(profile.voiceURI)}">
               ${esc(describeMatchedVoice(persona, profile.voiceURI))}
             </div>
 
@@ -2511,12 +2703,7 @@
               <div class="voice-advanced-inner">
                 <div>
                   <label class="form-label" for="prof-voice-select" style="font-size:0.78rem;">Installed Phone Voice</label>
-                  <select
-                    id="prof-voice-select"
-                    class="form-select"
-                    data-voice-select
-                    data-selected-uri="${esc(profile.voiceURI)}"
-                  >
+                  <select id="prof-voice-select" class="form-select" data-voice-select data-selected-uri="${esc(profile.voiceURI)}">
                     ${buildVoiceOptionsHtml(profile.voiceURI, esc)}
                   </select>
                 </div>
@@ -2545,27 +2732,54 @@
 
           <div class="form-group">
             <label class="form-label" for="prof-greeting-input">Morning Alarm Greeting</label>
-            <textarea
-              id="prof-greeting-input"
-              class="form-textarea"
-              style="min-height:76px;"
-            >${esc(profile.morningGreeting)}</textarea>
-            <div class="muted" style="font-size:0.75rem;margin-top:4px;">
-              Use <code>{name}</code> to insert your name automatically.
-            </div>
+            <textarea id="prof-greeting-input" class="form-textarea" style="min-height:76px;">${esc(profile.morningGreeting)}</textarea>
+            <div class="muted" style="font-size:0.75rem;margin-top:4px;">Use <code>{name}</code> to insert your name automatically.</div>
           </div>
 
           <div class="btn-row">
             <button type="submit" class="btn btn-primary" style="flex:1;">💾 Save Profile</button>
             <button type="button" id="btn-prof-test-voice" class="btn btn-soft">🔊 Test Voice</button>
           </div>
-
-          <div class="btn-row" style="margin-top:8px;">
-            <button type="button" id="btn-prof-open-talk" class="btn btn-soft" style="width:100%;">
-              🎙️ Talk to Jonathan Now
-            </button>
-          </div>
         </form>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">🧠 Smart Offline AI Brain</h2>
+          <span class="badge-ok" id="ai-brain-badge">
+            ${neuralState.status === 'ready' ? '🧠 Neural Ready' : neuralState.status === 'loading' ? `Loading ${neuralState.progress}%` : 'Mini-AI (0 MB)'}
+          </span>
+        </div>
+        <p class="muted" style="font-size:0.84rem;">
+          Layer 1 (Instant Mini-AI + Fuzzy Indian English matching) is always active at 0 MB. Download Layer 2 (<code>all-MiniLM-L6-v2</code>, ~23 MB once) so Jonathan understands any casual way you express your feelings—100% offline inside your phone.
+        </p>
+
+        <div id="ai-brain-progress-wrap" class="ai-progress-track" style="display:${neuralState.status === 'loading' ? 'block' : 'none'};">
+          <div id="ai-brain-progress-fill" class="ai-progress-fill" style="width:${neuralState.progress}%;"></div>
+        </div>
+        <div id="ai-brain-status-msg" class="ai-status-line">${esc(neuralState.statusMsg)}</div>
+
+        <div class="btn-row">
+          <button type="button" id="btn-ai-download" class="btn btn-primary" style="flex:1;" ${neuralState.status === 'loading' ? 'disabled' : ''}>
+            ${
+              neuralState.status === 'ready'
+                ? '✅ Neural Brain Active (Offline)'
+                : neuralState.status === 'loading'
+                ? `Downloading... ${neuralState.progress}%`
+                : aiPref.downloaded
+                ? '⚡ Load Cached Neural Brain'
+                : '⬇️ Download Smart Brain (~23 MB)'
+            }
+          </button>
+          <button
+            type="button"
+            id="btn-ai-clear"
+            class="btn btn-danger"
+            style="display:${aiPref.downloaded || neuralState.status === 'ready' ? 'inline-flex' : 'none'};"
+          >
+            🗑️ Clear Cache
+          </button>
+        </div>
       </section>
     `;
   }
@@ -2573,130 +2787,126 @@
   function bindProfileCard(container, ctx) {
     latestCtx = ctx;
     const form = container.querySelector('#profile-settings-form');
-    if (!form) return;
+    if (form) {
+      let selectedPersona = profile.voicePersona || 'manly_divine';
+      const nameEl = form.querySelector('#prof-name-input');
+      const langEl = form.querySelector('#prof-reclang-select');
+      const voiceEl = form.querySelector('#prof-voice-select');
+      const rateEl = form.querySelector('#prof-rate-select');
+      const pitchEl = form.querySelector('#prof-pitch-select');
+      const greetEl = form.querySelector('#prof-greeting-input');
+      const hintEl = form.querySelector('#prof-voice-hint');
 
-    let selectedPersona = profile.voicePersona || 'manly_divine';
-    const nameEl = form.querySelector('#prof-name-input');
-    const voiceEl = form.querySelector('#prof-voice-select');
-    const rateEl = form.querySelector('#prof-rate-select');
-    const pitchEl = form.querySelector('#prof-pitch-select');
-    const greetEl = form.querySelector('#prof-greeting-input');
-    const hintEl = form.querySelector('#prof-voice-hint');
+      form.querySelectorAll('[data-pick-voice-persona]').forEach((card) => {
+        card.addEventListener('click', () => {
+          selectedPersona = card.dataset.pickVoicePersona;
+          const pDef = VOICE_PERSONAS[selectedPersona] || VOICE_PERSONAS.manly_divine;
+          form.querySelectorAll('[data-pick-voice-persona]').forEach((c) => {
+            c.classList.toggle('selected', c.dataset.pickVoicePersona === selectedPersona);
+          });
+          if (voiceEl) voiceEl.value = '';
+          if (rateEl) rateEl.value = String(pDef.rate);
+          if (pitchEl) pitchEl.value = String(pDef.pitch);
+          if (hintEl) {
+            hintEl.dataset.personaId = selectedPersona;
+            hintEl.dataset.voiceUri = '';
+            hintEl.textContent = describeMatchedVoice(selectedPersona, '');
+          }
+          speakWarm(formatMorningGreeting(nameEl.value, greetEl.value), {
+            voicePersona: selectedPersona, voiceURI: '', rate: pDef.rate, pitch: pDef.pitch
+          });
+        });
+      });
 
-    form.querySelectorAll('[data-pick-voice-persona]').forEach((card) => {
-      card.addEventListener('click', () => {
-        selectedPersona = card.dataset.pickVoicePersona;
+      if (voiceEl) {
+        voiceEl.addEventListener('change', () => {
+          if (hintEl) {
+            hintEl.dataset.voiceUri = voiceEl.value;
+            hintEl.textContent = describeMatchedVoice(selectedPersona, voiceEl.value);
+          }
+        });
+      }
+
+      const testBtn = form.querySelector('#btn-prof-test-voice');
+      if (testBtn) {
+        testBtn.addEventListener('click', () => {
+          speakWarm(formatMorningGreeting(nameEl.value, greetEl.value), {
+            voicePersona: selectedPersona,
+            voiceURI: voiceEl ? voiceEl.value : '',
+            rate: Number(rateEl?.value) || VOICE_PERSONAS[selectedPersona].rate,
+            pitch: Number(pitchEl?.value) || VOICE_PERSONAS[selectedPersona].pitch
+          });
+        });
+      }
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
         const pDef = VOICE_PERSONAS[selectedPersona] || VOICE_PERSONAS.manly_divine;
-        form.querySelectorAll('[data-pick-voice-persona]').forEach((c) => {
-          c.classList.toggle('selected', c.dataset.pickVoicePersona === selectedPersona);
-        });
-        if (voiceEl) voiceEl.value = '';
-        if (rateEl) rateEl.value = String(pDef.rate);
-        if (pitchEl) pitchEl.value = String(pDef.pitch);
-        if (hintEl) {
-          hintEl.dataset.personaId = selectedPersona;
-          hintEl.dataset.voiceUri = '';
-          hintEl.textContent = describeMatchedVoice(selectedPersona, '');
-        }
-        // Instant voice sample when switching between Manly Divine & Female Lovely
-        const sample = formatMorningGreeting(nameEl.value, greetEl.value);
-        speakWarm(sample, {
-          voicePersona: selectedPersona,
-          voiceURI: '',
-          rate: pDef.rate,
-          pitch: pDef.pitch
-        });
-      });
-    });
-
-    if (voiceEl) {
-      voiceEl.addEventListener('change', () => {
-        if (hintEl) {
-          hintEl.dataset.voiceUri = voiceEl.value;
-          hintEl.textContent = describeMatchedVoice(selectedPersona, voiceEl.value);
-        }
-      });
-    }
-
-    const testBtn = form.querySelector('#btn-prof-test-voice');
-    if (testBtn) {
-      testBtn.addEventListener('click', () => {
-        const sample = formatMorningGreeting(nameEl.value, greetEl.value);
-        speakWarm(sample, {
+        writeProfile({
+          name: (nameEl.value || '').trim(),
+          recognitionLang: langEl ? langEl.value : 'en-IN',
           voicePersona: selectedPersona,
           voiceURI: voiceEl ? voiceEl.value : '',
-          rate: Number(rateEl?.value) || VOICE_PERSONAS[selectedPersona].rate,
-          pitch: Number(pitchEl?.value) || VOICE_PERSONAS[selectedPersona].pitch
+          rate: Number(rateEl?.value) || pDef.rate,
+          pitch: Number(pitchEl?.value) || pDef.pitch,
+          morningGreeting: (greetEl.value || '').trim() || DEFAULT_MORNING_GREETING,
+          onboarded: true
         });
+        ctx.rerender();
+        ctx.showToast('Profile, accent & voice saved!');
       });
     }
 
-    const talkBtn = form.querySelector('#btn-prof-open-talk');
-    if (talkBtn) {
-      talkBtn.addEventListener('click', () => openTalkSheet(ctx, true));
+    const aiDlBtn = container.querySelector('#btn-ai-download');
+    if (aiDlBtn) {
+      aiDlBtn.addEventListener('click', () => {
+        if (neuralState.status === 'ready') {
+          ctx.showToast('🧠 Smart Neural Brain is already active!');
+        } else {
+          initNeuralBrain();
+        }
+      });
     }
 
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const pDef = VOICE_PERSONAS[selectedPersona] || VOICE_PERSONAS.manly_divine;
-      writeProfile({
-        name: (nameEl.value || '').trim(),
-        voicePersona: selectedPersona,
-        voiceURI: voiceEl ? voiceEl.value : '',
-        rate: Number(rateEl?.value) || pDef.rate,
-        pitch: Number(pitchEl?.value) || pDef.pitch,
-        morningGreeting: (greetEl.value || '').trim() || DEFAULT_MORNING_GREETING,
-        onboarded: true
-      });
-      ctx.rerender();
-      ctx.showToast('Profile & voice saved locally!');
-    });
+    const aiClearBtn = container.querySelector('#btn-ai-clear');
+    if (aiClearBtn) {
+      aiClearBtn.addEventListener('click', clearNeuralBrainCache);
+    }
   }
 
   /* ============================================================
-     7. PUBLIC MODULE INTERFACE
+     10. PUBLIC MODULE INTERFACE
      ============================================================ */
   window.JonathanModules.voice = {
     async load(ctx) {
       latestCtx = ctx;
       profile = readProfile();
+      aiPref = readAiPref();
       injectStyles();
       loadVoicesList();
       ensureMicFab();
+      // If user previously downloaded the Neural Brain, silently wake it from browser cache in background
+      if (aiPref.enabled && aiPref.downloaded && neuralState.status === 'idle') {
+        setTimeout(() => {
+          if (neuralState.status === 'idle') initNeuralBrain();
+        }, 1200);
+      }
     },
 
-    getProfile() {
-      return { ...profile };
-    },
-
+    getProfile() { return { ...profile }; },
     getDisplayName,
-
-    getMorningGreetingText() {
-      return formatMorningGreeting();
-    },
-
+    getMorningGreetingText() { return formatMorningGreeting(); },
     speakWarm,
     stopSpeaking,
 
     maybeShowWelcome(ctx) {
       latestCtx = ctx || latestCtx;
-      if (!profile.onboarded) {
-        openWelcomeOverlay(latestCtx);
-      }
+      if (!profile.onboarded) openWelcomeOverlay(latestCtx);
     },
 
-    openWelcomeOverlay(ctx) {
-      openWelcomeOverlay(ctx || latestCtx);
-    },
-
-    openTalkSheet(ctx, autoListen = true) {
-      openTalkSheet(ctx || latestCtx, autoListen);
-    },
-
-    closeTalkSheet() {
-      closeTalkSheet(false);
-    },
-
+    openWelcomeOverlay(ctx) { openWelcomeOverlay(ctx || latestCtx); },
+    openTalkSheet(ctx, autoListen = true) { openTalkSheet(ctx || latestCtx, autoListen); },
+    closeTalkSheet() { closeTalkSheet(false); },
     renderProfileCard,
     bindProfileCard
   };

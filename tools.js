@@ -455,15 +455,18 @@
   function normalizeTextForCompare(str) {
     return String(str || '')
       .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, '')
+      .replace(/[^a-z0-9\u0C00-\u0C7F\s]/g, '')
       .replace(/\s+/g, ' ')
       .trim();
   }
 
   async function pickVerseForAlarm(difficulty, ctx) {
+    const cLang = window.JonathanLang?.getContentLang ? window.JonathanLang.getContentLang() : 'en';
     let pool = [];
     try {
-      pool = await ctx.db.getAll(ctx.STORES.VERSES);
+      const all = await ctx.db.getAll(ctx.STORES.VERSES);
+      const filtered = (all || []).filter((v) => (v.lang === 'te' ? 'te' : 'en') === cLang);
+      pool = filtered.length ? filtered : all;
     } catch (_) {}
     if (!pool || !pool.length) pool = FALLBACK_VERSES;
 
@@ -493,9 +496,11 @@
         : 'friend';
       const mv = alarmState.morningVerse || FALLBACK_VERSES[0];
       const cleanRef = (mv.reference || '').replace(/\s*\(KJV\)/i, '');
-      window.JonathanModules.voice.speakWarm(
-        `Well done, ${userName}! Have a blessed day. Here is your verse from ${cleanRef}. ${mv.text}`
-      );
+      const isTe = window.JonathanLang?.isTeluguContent ? window.JonathanLang.isTeluguContent() : false;
+      const line = isTe
+        ? `శభాష్ ${userName}! ఈరోజు దేవుడు నిన్ను దీవించును గాక. నేటి వాక్యం, ${cleanRef}. ${mv.text}`
+        : `Well done, ${userName}! Have a blessed day. Here is your verse from ${cleanRef}. ${mv.text}`;
+      window.JonathanModules.voice.speakWarm(line, { lang: isTe ? 'te-IN' : 'en-IN' });
     }
   }
 
@@ -876,7 +881,7 @@
         }
       }
 
-      ['jonathan_profile_v1', 'jonathan_nav_state_v1', 'jonathan_word_ui_v1', 'jonathan_word_subtab_v1', 'jonathan_slot_checks_v1', 'jonathan_prayers_v1', 'jonathan_daily_checkin_v1'].forEach((k) => {
+      ['jonathan_lang_v1', 'jonathan_profile_v1', 'jonathan_nav_state_v1', 'jonathan_word_ui_v1', 'jonathan_word_subtab_v1', 'jonathan_slot_checks_v1', 'jonathan_prayers_v1', 'jonathan_daily_checkin_v1'].forEach((k) => {
         try {
           const v = localStorage.getItem(k);
           if (v !== null) payload.preferences[k] = v;
@@ -943,6 +948,7 @@
         });
       }
 
+      if (window.JonathanLang?.reload) window.JonathanLang.reload();
       backupState.pendingImport = null;
       await ctx.refreshData();
       ctx.rerender();
@@ -987,7 +993,7 @@
     return `
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">💾 Backup Export &amp; Import</h2>
+          <h2 class="card-title">${window.JonathanLang ? window.JonathanLang.t('backup_title', '💾 Backup Export & Import') : '💾 Backup Export &amp; Import'}</h2>
           <span class="badge-ok">100% Local</span>
         </div>
         <p class="muted" style="font-size:0.86rem;">
@@ -1015,7 +1021,7 @@
 
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">⏰ Alarm Challenge Preview</h2>
+          <h2 class="card-title">${window.JonathanLang ? window.JonathanLang.t('alarm_preview_title', '⏰ Alarm Challenge Preview') : '⏰ Alarm Challenge Preview'}</h2>
           <span class="badge-ok">Interactive</span>
         </div>
         <p class="muted" style="font-size:0.86rem;margin-bottom:10px;">
@@ -1042,7 +1048,7 @@
         </div>
 
         <button type="button" class="btn btn-primary" id="btn-preview-alarm-launch" style="width:100%;">
-          🔔 Test Alarm Challenge Now
+          ${window.JonathanLang ? window.JonathanLang.t('alarm_test_now', '🔔 Test Alarm Challenge Now') : '🔔 Test Alarm Challenge Now'}
         </button>
       </section>
     `;

@@ -613,7 +613,7 @@
   <script src="./timer.js?v=1.4"></script>
   <script src="./media.js?v=2.3"></script>
   <script src="./word.js?v=2.0"></script>
-  <script src="./voice.js?v=2.2"></script>
+  <script src="./voice.js?v=2.4"></script>
   <script src="./routine.js?v=2.3"></script>
   <script src="./tools.js?v=2.3"></script>
 
@@ -635,7 +635,7 @@
     /* ============================================================
        1. PLATFORM & LOCAL DATABASE LAYER (7 TABLES - READY FOR SQLITE)
        ============================================================ */
-    const APP_VERSION = 'v2.3';
+    const APP_VERSION = 'v2.4';
     const NAV_STATE_KEY = 'jonathan_nav_state_v1';
     const DB_NAME = 'jonathan_local_db';
     const DB_VERSION = 1;
@@ -950,6 +950,26 @@
       render();
     }
 
+    function openPrayerList() {
+      if (window.JonathanModules?.word?.stopVoice) {
+        window.JonathanModules.word.stopVoice();
+      }
+      appState.activeTab = 'diary';
+      appState.diarySubView = 'prayers';
+      persistNavState();
+      render();
+    }
+
+    function openSystemSettings() {
+      if (window.JonathanModules?.word?.stopVoice) {
+        window.JonathanModules.word.stopVoice();
+      }
+      appState.activeTab = 'more';
+      appState.moreSubView = 'system';
+      persistNavState();
+      render();
+    }
+
     function getModuleContext() {
       return {
         db,
@@ -960,6 +980,8 @@
         refreshData,
         switchTab,
         openTimerHistory,
+        openPrayerList,
+        openSystemSettings,
         slots: todayState.slots
       };
     }

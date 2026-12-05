@@ -307,62 +307,93 @@
     return el;
   }
 
-  function startAlarmSound() {
-    stopAlarmSound();
-    if (alarmState.muted || alarmState.solved) return;
-
+  function playWarmChime() {
+    if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        if (!alarmState.audioCtx) alarmState.audioCtx = new AudioCtx();
-        if (alarmState.audioCtx.state === 'suspended') {
-          alarmState.audioCtx.resume().catch(() => {});
-        }
-        const beep = () => {
-          if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
-          try {
-            const ctxA = alarmState.audioCtx;
-            const now = ctxA.currentTime;
-            [0, 0.22].forEach((offset, idx) => {
-              const osc = ctxA.createOscillator();
-              const gain = ctxA.createGain();
-              osc.type = 'triangle';
-              osc.frequency.setValueAtTime(idx === 0 ? 880 : 1046, now + offset);
-              gain.gain.setValueAtTime(0.001, now + offset);
-              gain.gain.exponentialRampToValueAtTime(0.22, now + offset + 0.03);
-              gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
-              osc.connect(gain);
-              gain.connect(ctxA.destination);
-              osc.start(now + offset);
-              osc.stop(now + offset + 0.2);
-            });
-          } catch (_) {}
-        };
-        beep();
-        alarmState.sirenTimer = setInterval(beep, 1100);
+      if (!AudioCtx) return;
+      if (!alarmState.audioCtx) alarmState.audioCtx = new AudioCtx();
+      if (alarmState.audioCtx.state === 'suspended') {
+        alarmState.audioCtx.resume().catch(() => {});
       }
+      const ctxA = alarmState.audioCtx;
+      const now = ctxA.currentTime;
+      // Warm ascending major chord chime (C5 -> E5 -> G5)
+      [523.25, 659.25, 783.99].forEach((freq, idx) => {
+        const startAt = now + idx * 0.18;
+        const osc = ctxA.createOscillator();
+        const gain = ctxA.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, startAt);
+        gain.gain.setValueAtTime(0.001, startAt);
+        gain.gain.exponentialRampToValueAtTime(0.18, startAt + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.001, startAt + 0.55);
+        osc.connect(gain);
+        gain.connect(ctxA.destination);
+        osc.start(startAt);
+        osc.stop(startAt + 0.6);
+      });
     } catch (_) {}
+  }
+
+  function startAlarmSound() {
+    stopAlarmSound();
+    if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
+
+    const voiceMod = window.JonathanModules?.voice;
+    const greetingText = voiceMod?.getMorningGreetingText
+      ? voiceMod.getMorningGreetingText()
+      : 'Good morning friend. God loves you so much. Get up and praise Him for another day.';
+
+    function runCycle() {
+      if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
+      playWarmChime();
+
+      if (voiceMod?.speakWarm) {
+        alarmState.sirenTimer = setTimeout(() => {
+          if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
+          voiceMod.speakWarm(greetingText, {
+            onEnd: () => {
+              if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
+              alarmState.sirenTimer = setTimeout(runCycle, 2200);
+            },
+            onError: () => {
+              if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
+              alarmState.sirenTimer = setTimeout(runCycle, 2400);
+            }
+          });
+        }, 720);
+      } else {
+        alarmState.sirenTimer = setTimeout(runCycle, 2200);
+      }
+    }
+
+    runCycle();
 
     try {
       if (navigator.vibrate) {
         navigator.vibrate([260, 180, 260]);
         alarmState.vibTimer = setInterval(() => {
           if (!alarmState.muted && !alarmState.solved && alarmState.isOpen) {
-            navigator.vibrate([260, 180, 260]);
+            navigator.vibrate([220, 160, 220]);
           }
-        }, 1200);
+        }, 3200);
       }
     } catch (_) {}
   }
 
   function stopAlarmSound() {
     if (alarmState.sirenTimer) {
+      clearTimeout(alarmState.sirenTimer);
       clearInterval(alarmState.sirenTimer);
       alarmState.sirenTimer = null;
     }
     if (alarmState.vibTimer) {
       clearInterval(alarmState.vibTimer);
       alarmState.vibTimer = null;
+    }
+    if (window.JonathanModules?.voice?.stopSpeaking) {
+      window.JonathanModules.voice.stopSpeaking();
     }
     try {
       if (navigator.vibrate) navigator.vibrate(0);
@@ -455,6 +486,17 @@
     stopAlarmSound();
     unbindShakeMotion();
     renderAlarmOverlay();
+
+    if (!alarmState.muted && window.JonathanModules?.voice?.speakWarm) {
+      const userName = window.JonathanModules.voice.getDisplayName
+        ? window.JonathanModules.voice.getDisplayName()
+        : 'friend';
+      const mv = alarmState.morningVerse || FALLBACK_VERSES[0];
+      const cleanRef = (mv.reference || '').replace(/\s*\(KJV\)/i, '');
+      window.JonathanModules.voice.speakWarm(
+        `Well done, ${userName}! Have a blessed day. Here is your verse from ${cleanRef}. ${mv.text}`
+      );
+    }
   }
 
   function registerShakeHit() {
@@ -494,12 +536,19 @@
 
     let bodyHtml = '';
 
+    const userName = window.JonathanModules?.voice?.getDisplayName
+      ? window.JonathanModules.voice.getDisplayName()
+      : 'friend';
+    const spokenLine = window.JonathanModules?.voice?.getMorningGreetingText
+      ? window.JonathanModules.voice.getMorningGreetingText()
+      : `Good morning ${userName}. God loves you so much. Get up and praise Him for another day.`;
+
     if (alarmState.solved) {
       const mv = alarmState.morningVerse || FALLBACK_VERSES[0];
       bodyHtml = `
         <section class="alarm-card" style="text-align:center;">
           <div style="font-size:2.4rem;">🌅</div>
-          <div style="font-size:1.25rem;font-weight:700;">Good morning! Alarm dismissed.</div>
+          <div style="font-size:1.25rem;font-weight:700;">Good morning, ${ctx.escapeHtml(userName)}!</div>
           <p style="font-size:0.88rem;color:#cbd5e1;">You're awake and ready for the day. Here is a verse to start strong:</p>
           <div class="alarm-verse-target" style="text-align:left;">
             “${ctx.escapeHtml(mv.text)}”
@@ -507,7 +556,10 @@
               — ${ctx.escapeHtml(mv.reference)}
             </div>
           </div>
-          <button type="button" class="alarm-primary-btn" id="alarm-done-btn">Start My Day →</button>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="alarm-ghost-btn" id="alarm-replay-verse" style="flex:1;padding:10px;">🔊 Read Verse Again</button>
+            <button type="button" class="alarm-primary-btn" id="alarm-done-btn" style="flex:1;">Start My Day →</button>
+          </div>
         </section>
       `;
     } else if (alarmState.challenge === 'math') {
@@ -599,6 +651,11 @@
         <div class="alarm-clock-box">
           <div class="alarm-big-time">${formatCurrentClock()}</div>
           <div class="alarm-slot-label">${ctx.escapeHtml(alarmState.slotName)}</div>
+          ${
+            !alarmState.solved
+              ? `<p style="font-size:0.84rem;color:#fef08a;margin-top:8px;font-style:italic;line-height:1.45;">“${ctx.escapeHtml(spokenLine)}”</p>`
+              : ''
+          }
         </div>
 
         ${bodyHtml}
@@ -611,6 +668,17 @@
 
     const doneBtn = overlay.querySelector('#alarm-done-btn');
     if (doneBtn) doneBtn.addEventListener('click', closeAlarmChallenge);
+
+    const replayBtn = overlay.querySelector('#alarm-replay-verse');
+    if (replayBtn) {
+      replayBtn.addEventListener('click', () => {
+        const mv = alarmState.morningVerse || FALLBACK_VERSES[0];
+        const cleanRef = (mv.reference || '').replace(/\s*\(KJV\)/i, '');
+        if (window.JonathanModules?.voice?.speakWarm) {
+          window.JonathanModules.voice.speakWarm(`${cleanRef}. ${mv.text}`);
+        }
+      });
+    }
 
     const muteBtn = overlay.querySelector('#alarm-mute-btn');
     if (muteBtn) {
@@ -808,7 +876,7 @@
         }
       }
 
-      ['jonathan_nav_state_v1', 'jonathan_word_ui_v1', 'jonathan_word_subtab_v1'].forEach((k) => {
+      ['jonathan_profile_v1', 'jonathan_nav_state_v1', 'jonathan_word_ui_v1', 'jonathan_word_subtab_v1'].forEach((k) => {
         try {
           const v = localStorage.getItem(k);
           if (v !== null) payload.preferences[k] = v;

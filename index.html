@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#1e3a8a" />
   <title>Jonathan — Daily Companion</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
   <style>
     :root {
       --bg: #f8fafc;
@@ -611,7 +613,8 @@
   <script src="./timer.js?v=1.4"></script>
   <script src="./media.js?v=1.6.1"></script>
   <script src="./word.js?v=2.0"></script>
-  <script src="./tools.js?v=2.1"></script>
+  <script src="./voice.js?v=2.2"></script>
+  <script src="./tools.js?v=2.2"></script>
 
   <script>
     /* ============================================================
@@ -631,7 +634,7 @@
     /* ============================================================
        1. PLATFORM & LOCAL DATABASE LAYER (7 TABLES - READY FOR SQLITE)
        ============================================================ */
-    const APP_VERSION = 'v2.1';
+    const APP_VERSION = 'v2.2';
     const NAV_STATE_KEY = 'jonathan_nav_state_v1';
     const DB_NAME = 'jonathan_local_db';
     const DB_VERSION = 1;
@@ -1058,7 +1061,7 @@
 
       return `
         <section class="hero-card">
-          <div class="hero-greeting">${getGreeting()}, friend</div>
+          <div class="hero-greeting">${getGreeting()}, ${escapeHtml(window.JonathanModules?.voice?.getDisplayName ? window.JonathanModules.voice.getDisplayName() : 'friend')}</div>
           <div class="hero-date">${getFormattedDate()}</div>
         </section>
 
@@ -1304,8 +1307,13 @@
         )
         .join('');
 
+      const profileCardHtml = window.JonathanModules?.voice
+        ? window.JonathanModules.voice.renderProfileCard(ctx)
+        : '';
+
       return (
         subNav +
+        profileCardHtml +
         `
           <section class="card">
             <div class="card-header">
@@ -1734,8 +1742,13 @@
         });
         if (appState.moreSubView === 'history' && window.JonathanModules?.timer) {
           window.JonathanModules.timer.bindHistory(mainEl, ctx);
-        } else if (appState.moreSubView === 'system' && window.JonathanModules?.tools) {
-          window.JonathanModules.tools.bindSystemTools(mainEl, ctx);
+        } else if (appState.moreSubView === 'system') {
+          if (window.JonathanModules?.voice) {
+            window.JonathanModules.voice.bindProfileCard(mainEl, ctx);
+          }
+          if (window.JonathanModules?.tools) {
+            window.JonathanModules.tools.bindSystemTools(mainEl, ctx);
+          }
         }
       }
     }
@@ -1749,7 +1762,22 @@
     (async function init() {
       await refreshData();
       render();
+
+      const ctx = getModuleContext();
+      let launchAction = '';
+      try {
+        launchAction = new URLSearchParams(window.location.search).get('action') || '';
+      } catch (_) {}
+
+      if (launchAction === 'talk' && window.JonathanModules?.voice?.openTalkSheet) {
+        try {
+          history.replaceState({}, '', window.location.pathname);
+        } catch (_) {}
+        window.JonathanModules.voice.openTalkSheet(ctx, true);
+      } else if (window.JonathanModules?.voice?.maybeShowWelcome) {
+        window.JonathanModules.voice.maybeShowWelcome(ctx);
+      }
     })();
   </script>
 </body>
-</html>
+  </html>

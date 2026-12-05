@@ -457,6 +457,55 @@
       color: #4ade80;
     }
 
+    .focus-clock.is-break {
+      color: #38bdf8;
+    }
+
+    .focus-mode-tabs {
+      display: inline-flex;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      padding: 3px;
+      margin-bottom: 10px;
+      gap: 2px;
+    }
+
+    .focus-mode-tab {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #cbd5e1;
+    }
+
+    .focus-mode-tab.active {
+      background: #2563eb;
+      color: #ffffff;
+    }
+
+    .focus-preset-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .focus-preset-pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+
+    .focus-preset-pill.active {
+      background: #facc15;
+      color: #172554;
+    }
+
     .focus-clock-sub {
       font-size: 0.8rem;
       color: #cbd5e1;
@@ -1033,6 +1082,8 @@
   /* ============================================================
      3. FULL-SCREEN FOCUS MODE (TIMER + VISUAL MEDIA + MUSIC)
      ============================================================ */
+  const FOCUS_CD_KEY = 'jonathan_focus_countdown_v1';
+
   const focusState = {
     isOpen: false,
     slotId: null,
@@ -1044,8 +1095,140 @@
     showLibrarySongs: false,
     pushedHistory: false,
     wakeLock: null,
-    tickHandle: null
+    tickHandle: null,
+    // Timer mode: 'stopwatch' | 'countdown' | 'pomodoro'
+    timerMode: 'stopwatch',
+    countdownMinutes: 25,
+    pomoPreset: '25_5', // '25_5' | '50_10'
+    cdRunning: null // { mode, slotId, slotName, phase, cycle, durationSec, startedAt, endsAt }
   };
+
+  function readFocusCd() {
+    try {
+      const raw = localStorage.getItem(FOCUS_CD_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && parsed.endsAt ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeFocusCd(obj) {
+    focusState.cdRunning = obj;
+    try {
+      if (!obj) localStorage.removeItem(FOCUS_CD_KEY);
+      else localStorage.setItem(FOCUS_CD_KEY, JSON.stringify(obj));
+    } catch (_) {}
+  }
+
+  function getSlotDurationMinutes(slot) {
+    if (!slot || !slot.startTime || !slot.endTime) return 25;
+    const [sh, sm] = slot.startTime.split(':').map(Number);
+    const [eh, em] = slot.endTime.split(':').map(Number);
+    const diff = (eh * 60 + em) - (sh * 60 + sm);
+    return diff >= 5 && diff <= 240 ? diff : 25;
+  }
+
+  function playSoftFocusChime() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ac = new AudioCtx();
+      const now = ac.currentTime;
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.14);
+        g.gain.setValueAtTime(0.001, now + i * 0.14);
+        g.gain.exponentialRampToValueAtTime(0.16, now + i * 0.14 + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.45);
+        osc.connect(g);
+        g.connect(ac.destination);
+        osc.start(now + i * 0.14);
+        osc.stop(now + i * 0.14 + 0.5);
+      });
+    } catch (_) {}
+    try { if (navigator.vibrate) navigator.vibrate([200, 120, 200]); } catch (_) {}
+  }
+
+  async function saveFocusSessionRecord(slotId, slotName, startedAtMs, endedAtMs) {
+    const ctx = focusState.ctx || latestCtx;
+    if (!ctx) return;
+    const duration = Math.max(1, Math.round((endedAtMs - startedAtMs) / 1000));
+    const startDate = new Date(startedAtMs);
+    const endDate = new Date(endedAtMs);
+    const record = {
+      id: ctx.db.generateId('session'),
+      slotId,
+      slotName,
+      date: toLocalDateStr(startDate),
+      startTime: startDate.toISOString(),
+      endTime: endDate.toISOString(),
+      duration
+    };
+    await ctx.db.put(ctx.STORES.TIMER_SESSIONS, record);
+    await ctx.refreshData();
+    ctx.rerender();
+  }
+
+  async function handleFocusCdFinished(cd) {
+    if (!cd) return;
+    const ctx = focusState.ctx || latestCtx;
+    const userName = window.JonathanModules?.voice?.getDisplayName
+      ? window.JonathanModules.voice.getDisplayName()
+      : 'friend';
+
+    playSoftFocusChime();
+
+    if (cd.mode === 'pomodoro') {
+      if (cd.phase === 'focus') {
+        await saveFocusSessionRecord(cd.slotId, cd.slotName, cd.startedAt, Date.now());
+        const breakMins = cd.pomoPreset === '50_10' ? 10 : 5;
+        const now = Date.now();
+        writeFocusCd({
+          ...cd,
+          phase: 'break',
+          durationSec: breakMins * 60,
+          startedAt: now,
+          endsAt: now + breakMins * 60 * 1000
+        });
+        if (ctx) ctx.showToast(`Focus block #${cd.cycle} saved! ${breakMins}m break started.`);
+        if (window.JonathanModules?.voice?.speakWarm) {
+          window.JonathanModules.voice.speakWarm(
+            `Great job, ${userName}! Focus block complete. Take a ${breakMins} minute break.`
+          );
+        }
+      } else {
+        const focusMins = cd.pomoPreset === '50_10' ? 50 : 25;
+        const now = Date.now();
+        writeFocusCd({
+          ...cd,
+          phase: 'focus',
+          cycle: (cd.cycle || 1) + 1,
+          durationSec: focusMins * 60,
+          startedAt: now,
+          endsAt: now + focusMins * 60 * 1000
+        });
+        if (ctx) ctx.showToast(`Break over! Focus block #${(cd.cycle || 1) + 1} started.`);
+        if (window.JonathanModules?.voice?.speakWarm) {
+          window.JonathanModules.voice.speakWarm(
+            `Break is over, ${userName}. Let us start the next focus block.`
+          );
+        }
+      }
+    } else {
+      writeFocusCd(null);
+      await saveFocusSessionRecord(cd.slotId, cd.slotName, cd.startedAt, Date.now());
+      if (ctx) ctx.showToast(`Countdown finished & saved (${cd.slotName})!`);
+      if (window.JonathanModules?.voice?.speakWarm) {
+        window.JonathanModules.voice.speakWarm(
+          `Well done, ${userName}! Your focus session for ${cd.slotName} is complete.`
+        );
+      }
+    }
+    updateFocusTimerCard();
+  }
 
   function readActiveTimer() {
     try {
@@ -1117,12 +1300,26 @@
     if (focusState.tickHandle) clearInterval(focusState.tickHandle);
     focusState.tickHandle = setInterval(() => {
       if (!focusState.isOpen || !focusState.overlayEl) return;
-      const active = readActiveTimer();
       const clockEl = focusState.overlayEl.querySelector('#focus-clock-display');
       if (!clockEl) return;
-      if (active && active.slotId === focusState.slotId) {
-        const elapsed = Math.max(0, Math.floor((Date.now() - active.startedAt) / 1000));
-        clockEl.textContent = formatHhMmSs(elapsed);
+
+      if (focusState.timerMode === 'stopwatch') {
+        const active = readActiveTimer();
+        if (active && active.slotId === focusState.slotId) {
+          const elapsed = Math.max(0, Math.floor((Date.now() - active.startedAt) / 1000));
+          clockEl.textContent = formatHhMmSs(elapsed);
+        }
+      } else {
+        const cd = readFocusCd();
+        if (cd && cd.mode === focusState.timerMode && cd.slotId === focusState.slotId) {
+          const remMs = cd.endsAt - Date.now();
+          if (remMs <= 0) {
+            clockEl.textContent = '00:00:00';
+            handleFocusCdFinished(cd);
+          } else {
+            clockEl.textContent = formatHhMmSs(Math.ceil(remMs / 1000));
+          }
+        }
       }
     }, 400);
   }
@@ -1148,60 +1345,192 @@
     const ctx = focusState.ctx || latestCtx;
     if (!timerBox || !slot || !ctx) return;
 
-    const activeTimer = readActiveTimer();
-    const isThisRunning = Boolean(activeTimer && activeTimer.slotId === slot.id);
-    const isOtherRunning = Boolean(activeTimer && activeTimer.slotId !== slot.id);
-    const elapsedSec = isThisRunning
-      ? Math.max(0, Math.floor((Date.now() - activeTimer.startedAt) / 1000))
-      : 0;
-
-    timerBox.innerHTML = `
-      <div id="focus-clock-display" class="focus-clock ${isThisRunning ? 'running' : ''}">
-        ${formatHhMmSs(elapsedSec)}
-      </div>
-      <div class="focus-clock-sub">
-        ${
-          isThisRunning
-            ? 'Session running • exiting Focus Mode keeps your timer &amp; music going'
-            : isOtherRunning
-            ? `Another timer is active: ${ctx.escapeHtml(activeTimer.slotName)}`
-            : 'Tap Start Session to track this focus block'
-        }
-      </div>
-      <div class="focus-timer-btns">
-        ${
-          isThisRunning
-            ? `
-              <button type="button" class="focus-btn-stop" id="focus-stop-timer">⏹ Stop &amp; Save</button>
-              ${
-                focusState.confirmDiscard
-                  ? '<button type="button" class="focus-btn-ghost" id="focus-confirm-discard">Tap to Discard</button>'
-                  : '<button type="button" class="focus-btn-ghost" id="focus-discard-timer">Discard</button>'
-              }
-            `
-            : isOtherRunning
-            ? `<button type="button" class="focus-btn-start" id="focus-start-timer">▶ Switch Timer to This Slot</button>`
-            : `<button type="button" class="focus-btn-start" id="focus-start-timer">▶ Start Session</button>`
-        }
+    const modeTabsHtml = `
+      <div class="focus-mode-tabs">
+        <button type="button" class="focus-mode-tab ${focusState.timerMode === 'stopwatch' ? 'active' : ''}" data-focus-tmode="stopwatch">⏱️ Stopwatch</button>
+        <button type="button" class="focus-mode-tab ${focusState.timerMode === 'countdown' ? 'active' : ''}" data-focus-tmode="countdown">⏳ Countdown</button>
+        <button type="button" class="focus-mode-tab ${focusState.timerMode === 'pomodoro' ? 'active' : ''}" data-focus-tmode="pomodoro">🍅 Pomodoro</button>
       </div>
     `;
 
-    const startBtn = timerBox.querySelector('#focus-start-timer');
-    if (startBtn) startBtn.addEventListener('click', () => focusStartTimer(slot));
+    if (focusState.timerMode === 'stopwatch') {
+      const activeTimer = readActiveTimer();
+      const isThisRunning = Boolean(activeTimer && activeTimer.slotId === slot.id);
+      const isOtherRunning = Boolean(activeTimer && activeTimer.slotId !== slot.id);
+      const elapsedSec = isThisRunning
+        ? Math.max(0, Math.floor((Date.now() - activeTimer.startedAt) / 1000))
+        : 0;
 
-    const stopBtn = timerBox.querySelector('#focus-stop-timer');
-    if (stopBtn) stopBtn.addEventListener('click', () => focusStopAndSaveTimer(false));
+      timerBox.innerHTML = `
+        ${modeTabsHtml}
+        <div id="focus-clock-display" class="focus-clock ${isThisRunning ? 'running' : ''}">
+          ${formatHhMmSs(elapsedSec)}
+        </div>
+        <div class="focus-clock-sub">
+          ${
+            isThisRunning
+              ? 'Session running • exiting Focus Mode keeps your timer &amp; music going'
+              : isOtherRunning
+              ? `Another timer is active: ${ctx.escapeHtml(activeTimer.slotName)}`
+              : 'Tap Start Session to track this focus block'
+          }
+        </div>
+        <div class="focus-timer-btns">
+          ${
+            isThisRunning
+              ? `
+                <button type="button" class="focus-btn-stop" id="focus-stop-timer">⏹ Stop &amp; Save</button>
+                ${
+                  focusState.confirmDiscard
+                    ? '<button type="button" class="focus-btn-ghost" id="focus-confirm-discard">Tap to Discard</button>'
+                    : '<button type="button" class="focus-btn-ghost" id="focus-discard-timer">Discard</button>'
+                }
+              `
+              : isOtherRunning
+              ? `<button type="button" class="focus-btn-start" id="focus-start-timer">▶ Switch Timer to This Slot</button>`
+              : `<button type="button" class="focus-btn-start" id="focus-start-timer">▶ Start Session</button>`
+          }
+        </div>
+      `;
 
-    const discardBtn = timerBox.querySelector('#focus-discard-timer');
-    if (discardBtn) {
-      discardBtn.addEventListener('click', () => {
-        focusState.confirmDiscard = true;
-        updateFocusTimerCard();
+      const startBtn = timerBox.querySelector('#focus-start-timer');
+      if (startBtn) startBtn.addEventListener('click', () => focusStartTimer(slot));
+
+      const stopBtn = timerBox.querySelector('#focus-stop-timer');
+      if (stopBtn) stopBtn.addEventListener('click', () => focusStopAndSaveTimer(false));
+
+      const discardBtn = timerBox.querySelector('#focus-discard-timer');
+      if (discardBtn) {
+        discardBtn.addEventListener('click', () => {
+          focusState.confirmDiscard = true;
+          updateFocusTimerCard();
+        });
+      }
+
+      const confirmDiscardBtn = timerBox.querySelector('#focus-confirm-discard');
+      if (confirmDiscardBtn) confirmDiscardBtn.addEventListener('click', focusDiscardTimer);
+    } else {
+      const isPomo = focusState.timerMode === 'pomodoro';
+      const cd = readFocusCd();
+      const isRunning = Boolean(cd && cd.mode === focusState.timerMode && cd.slotId === slot.id);
+      const defaultMins = isPomo
+        ? (focusState.pomoPreset === '50_10' ? 50 : 25)
+        : focusState.countdownMinutes;
+      const displaySec = isRunning
+        ? Math.max(0, Math.ceil((cd.endsAt - Date.now()) / 1000))
+        : defaultMins * 60;
+      const isBreak = isRunning && cd.phase === 'break';
+
+      const presetsHtml = !isRunning
+        ? isPomo
+          ? `<div class="focus-preset-row">
+               <button type="button" class="focus-preset-pill ${focusState.pomoPreset === '25_5' ? 'active' : ''}" data-pomo-preset="25_5">25m / 5m</button>
+               <button type="button" class="focus-preset-pill ${focusState.pomoPreset === '50_10' ? 'active' : ''}" data-pomo-preset="50_10">50m / 10m Deep Study</button>
+             </div>`
+          : `<div class="focus-preset-row">
+               ${[10, 15, 25, 45, 60]
+                 .map(
+                   (m) => `<button type="button" class="focus-preset-pill ${focusState.countdownMinutes === m ? 'active' : ''}" data-cd-min="${m}">${m}m</button>`
+                 )
+                 .join('')}
+             </div>`
+        : '';
+
+      timerBox.innerHTML = `
+        ${modeTabsHtml}
+        <div id="focus-clock-display" class="focus-clock ${isRunning ? (isBreak ? 'is-break' : 'running') : ''}">
+          ${formatHhMmSs(displaySec)}
+        </div>
+        <div class="focus-clock-sub">
+          ${
+            isRunning
+              ? isPomo
+                ? isBreak
+                  ? `☕ Short Break (Cycle #${cd.cycle}) • Stretch &amp; drink water`
+                  : `🍅 Focus Block #${cd.cycle} running • Auto-saves when done`
+                : '⏳ Countdown running • Gentle chime &amp; auto-save at zero'
+              : isPomo
+              ? 'Structured focus &amp; break cycles with gentle chime'
+              : `Auto-chime &amp; save after ${defaultMins} minutes`
+          }
+        </div>
+        ${presetsHtml}
+        <div class="focus-timer-btns">
+          ${
+            isRunning
+              ? `
+                <button type="button" class="focus-btn-stop" id="focus-cd-finish">⏹ Finish &amp; Save</button>
+                <button type="button" class="focus-btn-ghost" id="focus-cd-cancel">Reset</button>
+              `
+              : `<button type="button" class="focus-btn-start" id="focus-cd-start">▶ Start ${isPomo ? 'Pomodoro' : `${defaultMins}m Countdown`}</button>`
+          }
+        </div>
+      `;
+
+      timerBox.querySelectorAll('[data-cd-min]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          focusState.countdownMinutes = Number(btn.dataset.cdMin) || 25;
+          updateFocusTimerCard();
+        });
       });
+
+      timerBox.querySelectorAll('[data-pomo-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          focusState.pomoPreset = btn.dataset.pomoPreset;
+          updateFocusTimerCard();
+        });
+      });
+
+      const cdStart = timerBox.querySelector('#focus-cd-start');
+      if (cdStart) {
+        cdStart.addEventListener('click', () => {
+          const now = Date.now();
+          const mins = isPomo ? (focusState.pomoPreset === '50_10' ? 50 : 25) : focusState.countdownMinutes;
+          writeFocusCd({
+            mode: focusState.timerMode,
+            pomoPreset: focusState.pomoPreset,
+            slotId: slot.id,
+            slotName: slot.name,
+            phase: 'focus',
+            cycle: 1,
+            durationSec: mins * 60,
+            startedAt: now,
+            endsAt: now + mins * 60 * 1000
+          });
+          updateFocusTimerCard();
+          ctx.showToast(isPomo ? `Pomodoro started (${mins}m focus)!` : `${mins}m countdown started!`);
+        });
+      }
+
+      const cdFinish = timerBox.querySelector('#focus-cd-finish');
+      if (cdFinish) {
+        cdFinish.addEventListener('click', async () => {
+          const activeCd = readFocusCd();
+          writeFocusCd(null);
+          if (activeCd && activeCd.phase === 'focus') {
+            await saveFocusSessionRecord(activeCd.slotId, activeCd.slotName, activeCd.startedAt, Date.now());
+            ctx.showToast('Focus session saved to history!');
+          }
+          updateFocusTimerCard();
+        });
+      }
+
+      const cdCancel = timerBox.querySelector('#focus-cd-cancel');
+      if (cdCancel) {
+        cdCancel.addEventListener('click', () => {
+          writeFocusCd(null);
+          updateFocusTimerCard();
+          ctx.showToast('Timer reset.');
+        });
+      }
     }
 
-    const confirmDiscardBtn = timerBox.querySelector('#focus-confirm-discard');
-    if (confirmDiscardBtn) confirmDiscardBtn.addEventListener('click', focusDiscardTimer);
+    timerBox.querySelectorAll('[data-focus-tmode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        focusState.timerMode = btn.dataset.focusTmode;
+        updateFocusTimerCard();
+      });
+    });
   }
 
   async function focusStartTimer(slot) {
@@ -1517,6 +1846,12 @@
     focusState.visualIndex = 0;
     focusState.confirmDiscard = false;
     focusState.showLibrarySongs = false;
+    const slotObj = (latestCtx?.slots || []).find((s) => s.id === slotId);
+    focusState.countdownMinutes = getSlotDurationMinutes(slotObj);
+    const runningCd = readFocusCd();
+    if (runningCd && runningCd.slotId === slotId) {
+      focusState.timerMode = runningCd.mode;
+    }
 
     const overlay = ensureFocusOverlay();
     overlay.classList.add('open');

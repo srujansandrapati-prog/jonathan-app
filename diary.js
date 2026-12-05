@@ -1,5 +1,6 @@
 /* ============================================================
    JONATHAN — TASK 1.3: INTERACTIVE PRAYER & BIBLE DIARY BOOK
+   (Improved Touch Swipe, Quick Flick & Tappable Corner)
    ============================================================ */
 (function () {
   window.JonathanModules = window.JonathanModules || {};
@@ -47,6 +48,7 @@
       perspective: 1600px;
       touch-action: pan-y;
       user-select: none;
+      -webkit-user-select: none;
       margin-bottom: 14px;
     }
 
@@ -98,7 +100,7 @@
     }
 
     .book-leaf.animating {
-      transition: transform 0.52s cubic-bezier(0.24, 0.82, 0.28, 1);
+      transition: transform 0.34s cubic-bezier(0.22, 0.85, 0.3, 1);
     }
 
     .leaf-face {
@@ -122,7 +124,7 @@
       pointer-events: none;
       background: linear-gradient(90deg, rgba(15, 23, 42, 0.18), rgba(15, 23, 42, 0.02));
       opacity: 0;
-      transition: opacity 0.2s ease;
+      transition: opacity 0.18s ease;
     }
 
     /* Book Cover */
@@ -346,16 +348,26 @@
       font-weight: 600;
     }
 
-    /* Corner Dog-Ear Hints */
-    .corner-hint-right {
+    /* Tappable Corner Curl */
+    .corner-tap-next {
       position: absolute;
       right: 0;
       bottom: 0;
-      width: 34px;
-      height: 34px;
-      background: linear-gradient(135deg, transparent 50%, rgba(148, 163, 184, 0.22) 50%, #f1e9d8 62%);
-      border-radius: 8px 0 16px 0;
-      pointer-events: none;
+      width: 48px;
+      height: 48px;
+      z-index: 6;
+      background: linear-gradient(135deg, transparent 52%, rgba(148, 163, 184, 0.25) 52%, #efe6d3 64%);
+      border-radius: 10px 0 16px 0;
+    }
+
+    .corner-tap-prev {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 44px;
+      height: 44px;
+      z-index: 6;
+      background: transparent;
     }
 
     .paper-empty-today {
@@ -656,7 +668,7 @@
           const firstPrayer = prayerChunks[0];
           const canFitOnLast =
             lastPage &&
-            (lastPage.messagePart.length + firstPrayer.length < 370) &&
+            lastPage.messagePart.length + firstPrayer.length < 370 &&
             prayerChunks.length === 1;
 
           if (canFitOnLast) {
@@ -740,7 +752,7 @@
             <div class="cover-sub">Jonathan • Personal Journal</div>
             <div class="cover-stats">${count} ${count === 1 ? 'entry' : 'entries'} saved locally</div>
             <button type="button" class="cover-open-btn" data-diary-open-book>Open Diary →</button>
-            <div class="cover-hint">Swipe left or drag corner to turn pages</div>
+            <div class="cover-hint">Swipe left anywhere to open</div>
           </div>
         </div>
       `;
@@ -765,6 +777,8 @@
             <span>Page ${pageNum}</span>
             <span>Jonathan Diary</span>
           </div>
+          ${pageNum > 0 ? '<button type="button" class="corner-tap-prev" data-diary-corner-prev aria-label="Previous page"></button>' : ''}
+          ${pageNum < state.pages.length - 1 ? '<button type="button" class="corner-tap-next" data-diary-corner-next aria-label="Next page"></button>' : ''}
         </div>
       `;
     }
@@ -804,7 +818,8 @@
           <span>Page ${pageNum}</span>
           ${hasMore ? '<span class="paper-cont-tag">Continued on next page →</span>' : '<span>Amen</span>'}
         </div>
-        ${pageNum < state.pages.length - 1 ? '<div class="corner-hint-right"></div>' : ''}
+        ${pageNum > 0 ? '<button type="button" class="corner-tap-prev" data-diary-corner-prev aria-label="Previous page"></button>' : ''}
+        ${pageNum < state.pages.length - 1 ? '<button type="button" class="corner-tap-next" data-diary-corner-next aria-label="Next page"></button>' : ''}
       </div>
     `;
   }
@@ -837,7 +852,7 @@
           <div class="book-page-counter">${pageLabel}</div>
           <button type="button" class="book-nav-btn" id="diary-next-btn" ${state.pageIndex >= total - 1 ? 'disabled' : ''}>Next ›</button>
         </div>
-        <div class="book-gesture-tip">Swipe or drag page corner to flip • Tap red ribbon for Today</div>
+        <div class="book-gesture-tip">Swipe, flick, or tap the folded corner to turn • Red ribbon jumps to Today</div>
       </div>
     `;
   }
@@ -1039,7 +1054,7 @@
     `;
   }
 
-  /* ---------- Interactive 3D Page Flip Controller ---------- */
+  /* ---------- Responsive Touch & Mouse 3D Page Flip Controller ---------- */
   function attachBookFlipper(container, ctx) {
     const stage = container.querySelector('#diary-book-stage');
     const baseEl = container.querySelector('#diary-book-base');
@@ -1075,15 +1090,15 @@
         leafFront.innerHTML = renderPageFace(state.pages[state.pageIndex], state.pageIndex, ctx.escapeHtml);
         baseEl.innerHTML = renderPageFace(state.pages[targetIndex], targetIndex, ctx.escapeHtml);
         leafEl.style.transform = 'rotateY(0deg)';
-        leafShade.style.opacity = '0.25';
-        leafEl.offsetWidth; // force reflow
+        leafShade.style.opacity = '0.24';
+        leafEl.offsetWidth;
         leafEl.classList.add('animating');
         leafEl.style.transform = 'rotateY(-180deg)';
       } else {
         leafFront.innerHTML = renderPageFace(state.pages[targetIndex], targetIndex, ctx.escapeHtml);
         baseEl.innerHTML = renderPageFace(state.pages[state.pageIndex], state.pageIndex, ctx.escapeHtml);
         leafEl.style.transform = 'rotateY(-180deg)';
-        leafShade.style.opacity = '0.25';
+        leafShade.style.opacity = '0.24';
         leafEl.offsetWidth;
         leafEl.classList.add('animating');
         leafEl.style.transform = 'rotateY(0deg)';
@@ -1096,19 +1111,31 @@
         finishFlip(targetIndex);
       };
       leafEl.addEventListener('transitionend', complete, { once: true });
-      setTimeout(complete, 600);
+      setTimeout(complete, 400);
     }
 
-    // Arrow buttons & Open Diary cover button
+    // Buttons & Tappable Corners
     const prevBtn = container.querySelector('#diary-prev-btn');
     const nextBtn = container.querySelector('#diary-next-btn');
     if (prevBtn) prevBtn.addEventListener('click', () => animateFlip('prev'));
     if (nextBtn) nextBtn.addEventListener('click', () => animateFlip('next'));
 
     const openBookBtn = container.querySelector('[data-diary-open-book]');
-    if (openBookBtn) {
-      openBookBtn.addEventListener('click', () => animateFlip('next', 1));
-    }
+    if (openBookBtn) openBookBtn.addEventListener('click', () => animateFlip('next', 1));
+
+    container.querySelectorAll('[data-diary-corner-next]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        animateFlip('next');
+      });
+    });
+
+    container.querySelectorAll('[data-diary-corner-prev]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        animateFlip('prev');
+      });
+    });
 
     // Ribbon Bookmark -> Jump to Today
     const ribbonBtn = container.querySelector('#diary-ribbon-today');
@@ -1123,36 +1150,51 @@
       });
     }
 
-    // Interactive Swipe & Corner Drag
-    let dragActive = false;
+    // Shared Gesture Engine (Touch + Mouse)
+    let tracking = false;
+    let lockMode = null; // null | 'flip' | 'scroll'
     let dragDirection = null;
     let startX = 0;
     let startY = 0;
+    let lastDx = 0;
+    let startTime = 0;
     let lastProgress = 0;
-    let pointerId = null;
+    let currentAngle = 0;
+    let canScrollBody = false;
+    let lastTouchTime = 0;
 
-    stage.addEventListener('pointerdown', (e) => {
-      if (state.isFlipping) return;
-      if (e.target.closest('button, a, input, textarea')) return;
-      startX = e.clientX;
-      startY = e.clientY;
-      dragActive = false;
+    function startGesture(clientX, clientY, target) {
+      if (state.isFlipping) return false;
+      if (target.closest('button, a, input, textarea')) return false;
+      const bodyEl = target.closest('.paper-body');
+      canScrollBody = Boolean(bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 4);
+
+      tracking = true;
+      lockMode = null;
       dragDirection = null;
+      startX = clientX;
+      startY = clientY;
+      lastDx = 0;
+      startTime = Date.now();
       lastProgress = 0;
-      pointerId = e.pointerId;
-    });
+      currentAngle = 0;
+      return true;
+    }
 
-    stage.addEventListener('pointermove', (e) => {
-      if (pointerId !== e.pointerId || state.isFlipping) return;
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
+    function moveGesture(clientX, clientY, rawEvent) {
+      if (!tracking || state.isFlipping) return;
+      const dx = clientX - startX;
+      const dy = clientY - startY;
+      lastDx = dx;
 
-      if (!dragActive) {
-        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10) {
-          pointerId = null; // let normal vertical scrolling happen
+      if (!lockMode) {
+        // Only yield to vertical scrolling if the page text actually overflows
+        if (canScrollBody && Math.abs(dy) > Math.abs(dx) * 1.4 && Math.abs(dy) > 10) {
+          lockMode = 'scroll';
           return;
         }
-        if (Math.abs(dx) < 12) return;
+        if (Math.abs(dx) < 6) return;
+        if (canScrollBody && Math.abs(dx) < Math.abs(dy) * 0.7) return;
 
         if (dx < 0 && state.pageIndex < state.pages.length - 1) {
           dragDirection = 'next';
@@ -1166,65 +1208,114 @@
           return;
         }
 
-        dragActive = true;
+        lockMode = 'flip';
         leafEl.classList.remove('animating');
         leafEl.style.display = 'block';
-        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
       }
+
+      if (lockMode !== 'flip') return;
+      if (rawEvent && rawEvent.cancelable) rawEvent.preventDefault();
 
       const width = stage.clientWidth || 320;
       if (dragDirection === 'next') {
-        lastProgress = Math.min(1, Math.max(0, -dx / width));
-        const angle = -lastProgress * 180;
-        leafEl.style.transform = `rotateY(${angle}deg)`;
-        leafShade.style.opacity = String(Math.sin(lastProgress * Math.PI) * 0.45);
-      } else if (dragDirection === 'prev') {
-        lastProgress = Math.min(1, Math.max(0, dx / width));
-        const angle = -180 + lastProgress * 180;
-        leafEl.style.transform = `rotateY(${angle}deg)`;
-        leafShade.style.opacity = String(Math.sin(lastProgress * Math.PI) * 0.45);
-      }
-    });
-
-    function endDrag(e) {
-      if (pointerId !== e.pointerId) return;
-      pointerId = null;
-      if (!dragActive) return;
-
-      dragActive = false;
-      state.isFlipping = true;
-      leafEl.classList.add('animating');
-      const shouldTurn = lastProgress > 0.2;
-
-      if (dragDirection === 'next') {
-        const target = shouldTurn ? state.pageIndex + 1 : state.pageIndex;
-        leafEl.style.transform = shouldTurn ? 'rotateY(-180deg)' : 'rotateY(0deg)';
-        leafShade.style.opacity = '0';
-        let done = false;
-        const complete = () => {
-          if (done) return;
-          done = true;
-          finishFlip(target);
-        };
-        leafEl.addEventListener('transitionend', complete, { once: true });
-        setTimeout(complete, 560);
+        lastProgress = Math.min(1, Math.max(0, -dx / (width * 0.85)));
+        currentAngle = -lastProgress * 180;
       } else {
-        const target = shouldTurn ? state.pageIndex - 1 : state.pageIndex;
-        leafEl.style.transform = shouldTurn ? 'rotateY(0deg)' : 'rotateY(-180deg)';
-        leafShade.style.opacity = '0';
-        let done = false;
-        const complete = () => {
-          if (done) return;
-          done = true;
-          finishFlip(target);
-        };
-        leafEl.addEventListener('transitionend', complete, { once: true });
-        setTimeout(complete, 560);
+        lastProgress = Math.min(1, Math.max(0, dx / (width * 0.85)));
+        currentAngle = -180 + lastProgress * 180;
       }
+
+      leafEl.style.transform = `rotateY(${currentAngle}deg)`;
+      leafShade.style.opacity = String(Math.sin(lastProgress * Math.PI) * 0.42);
     }
 
-    stage.addEventListener('pointerup', endDrag);
-    stage.addEventListener('pointercancel', endDrag);
+    function endGesture() {
+      if (!tracking) return;
+      tracking = false;
+
+      if (lockMode !== 'flip') {
+        lockMode = null;
+        return;
+      }
+      lockMode = null;
+
+      const elapsed = Math.max(1, Date.now() - startTime);
+      const velocity = Math.abs(lastDx) / elapsed; // px per ms
+      const isQuickFlick = Math.abs(lastDx) > 26 && velocity > 0.22;
+      const shouldTurn = lastProgress > 0.14 || isQuickFlick;
+
+      const target =
+        dragDirection === 'next'
+          ? shouldTurn
+            ? state.pageIndex + 1
+            : state.pageIndex
+          : shouldTurn
+          ? state.pageIndex - 1
+          : state.pageIndex;
+
+      const finalAngle =
+        dragDirection === 'next' ? (shouldTurn ? -180 : 0) : shouldTurn ? 0 : -180;
+
+      if (Math.abs(currentAngle - finalAngle) < 3) {
+        finishFlip(target);
+        return;
+      }
+
+      state.isFlipping = true;
+      leafEl.classList.add('animating');
+      leafEl.style.transform = `rotateY(${finalAngle}deg)`;
+      leafShade.style.opacity = '0';
+
+      let done = false;
+      const complete = () => {
+        if (done) return;
+        done = true;
+        finishFlip(target);
+      };
+      leafEl.addEventListener('transitionend', complete, { once: true });
+      setTimeout(complete, 380);
+    }
+
+    // Native Touch Events (prevents Chrome from stealing swipes)
+    stage.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches.length !== 1) return;
+        lastTouchTime = Date.now();
+        startGesture(e.touches[0].clientX, e.touches[0].clientY, e.target);
+      },
+      { passive: true }
+    );
+
+    stage.addEventListener(
+      'touchmove',
+      (e) => {
+        if (e.touches.length !== 1) return;
+        moveGesture(e.touches[0].clientX, e.touches[0].clientY, e);
+      },
+      { passive: false }
+    );
+
+    stage.addEventListener('touchend', endGesture, { passive: true });
+    stage.addEventListener('touchcancel', endGesture, { passive: true });
+
+    // Desktop Mouse Fallback
+    stage.addEventListener('mousedown', (e) => {
+      if (Date.now() - lastTouchTime < 500) return;
+      if (e.button !== 0) return;
+      startGesture(e.clientX, e.clientY, e.target);
+    });
+
+    const onMouseMove = (e) => {
+      if (!tracking) return;
+      moveGesture(e.clientX, e.clientY, e);
+    };
+    const onMouseUp = () => {
+      if (!tracking) return;
+      endGesture();
+    };
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
   }
 
   /* ---------- Public Module Interface ---------- */
@@ -1265,7 +1356,6 @@
     },
 
     bindEvents(container, ctx) {
-      // Top sub-view switcher
       container.querySelectorAll('[data-diary-sub]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const next = btn.dataset.diarySub;
@@ -1279,7 +1369,6 @@
         });
       });
 
-      // Book flipper & quick buttons
       if (state.subView === 'book') {
         attachBookFlipper(container, ctx);
 
@@ -1309,7 +1398,6 @@
         });
       }
 
-      // Calendar events
       if (state.subView === 'calendar') {
         const prevM = container.querySelector('#cal-prev-month');
         const nextM = container.querySelector('#cal-next-month');
@@ -1354,7 +1442,6 @@
         });
       }
 
-      // Search events
       if (state.subView === 'search') {
         const input = container.querySelector('#diary-search-input');
         if (input) {
@@ -1386,7 +1473,6 @@
         });
       }
 
-      // Write / Edit Form events
       if (state.subView === 'write') {
         const cancelBtn = container.querySelector('#diary-cancel-btn');
         if (cancelBtn) {

@@ -564,11 +564,14 @@
 <body>
   <div id="app"></div>
 
+  <!-- Feature Modules -->
+  <script src="./diary.js"></script>
+
   <script>
     /* ============================================================
        1. PLATFORM & LOCAL DATABASE LAYER (7 TABLES - READY FOR SQLITE)
        ============================================================ */
-    const APP_VERSION = 'v1.2';
+    const APP_VERSION = 'v1.3';
     const DB_NAME = 'jonathan_local_db';
     const DB_VERSION = 1;
     const STORES = {
@@ -779,7 +782,7 @@
     };
 
     /* ============================================================
-       3. APP STATE & TODAY SCHEDULE VIEW
+       3. APP STATE, MODULE CONTEXT & TODAY SCHEDULE VIEW
        ============================================================ */
     const TABS = [
       { id: 'today', label: 'Today', icon: '☀️' },
@@ -798,8 +801,8 @@
     };
 
     const todayState = {
-      mode: 'list', // 'list' | 'form' | 'detail'
-      filterMode: 'day', // 'day' | 'all'
+      mode: 'list',
+      filterMode: 'day',
       selectedDay: getTodayKey(),
       activeSlotId: null,
       editingSlotId: null,
@@ -831,6 +834,19 @@
       el.classList.add('visible');
       clearTimeout(showToast._timer);
       showToast._timer = setTimeout(() => el.classList.remove('visible'), 2400);
+    }
+
+    function getModuleContext() {
+      return {
+        db,
+        STORES,
+        escapeHtml,
+        rerender: render,
+        showToast,
+        refreshData,
+        switchTab,
+        slots: todayState.slots
+      };
     }
 
     function createEmptyDraft() {
@@ -1119,7 +1135,8 @@
                 <div class="card-title" style="margin-bottom:6px;">📖 Prayer &amp; Bible Diary</div>
                 <p class="muted">Record what you read, the message you received from God, and your prayer note.</p>
                 <div class="btn-row">
-                  <button id="btn-open-diary-tab" class="btn btn-primary">Open Diary Tab</button>
+                  <button id="btn-slot-write-diary" class="btn btn-primary">✍️ Write Entry Now</button>
+                  <button id="btn-open-diary-tab" class="btn btn-soft">📖 Open Diary Book</button>
                 </div>
               </section>`
             : ''
@@ -1142,6 +1159,7 @@
     }
 
     function renderTabContent() {
+      const ctx = getModuleContext();
       switch (appState.activeTab) {
         case 'today':
           if (todayState.mode === 'form') return renderSlotForm();
@@ -1149,13 +1167,13 @@
           return renderTodayList();
 
         case 'diary':
+          if (window.JonathanModules?.diary) {
+            return window.JonathanModules.diary.render(ctx);
+          }
           return `
             <section class="card">
-              <div class="card-header">
-                <h2 class="card-title">Prayer &amp; Bible Diary</h2>
-                <span class="badge-ok">${appState.counts.diary_entries ?? 0} entries</span>
-              </div>
-              <p class="muted">Coming next in <strong>Task 1.3</strong>: your realistic page-flip diary book, marked-date calendar picker, keyword search with highlights, and daily reflection form.</p>
+              <div class="card-header"><h2 class="card-title">Diary Module Not Loaded</h2></div>
+              <p class="muted">Make sure <code>diary.js</code> is saved in your repository's root folder next to <code>index.html</code>.</p>
             </section>
           `;
 
@@ -1224,6 +1242,14 @@
         await db.open();
         appState.counts = await db.getCounts();
         todayState.slots = await slotsService.listAll();
+        if (window.JonathanModules) {
+          const ctx = getModuleContext();
+          for (const mod of Object.values(window.JonathanModules)) {
+            if (typeof mod.load === 'function') {
+              await mod.load(ctx);
+            }
+          }
+        }
         appState.dbReady = true;
         appState.dbError = null;
       } catch (err) {
@@ -1400,6 +1426,16 @@
         });
       }
 
+      const writeDiaryBtn = container.querySelector('#btn-slot-write-diary');
+      if (writeDiaryBtn) {
+        writeDiaryBtn.addEventListener('click', () => {
+          if (window.JonathanModules?.diary?.openWriteForm) {
+            window.JonathanModules.diary.openWriteForm();
+          }
+          switchTab('diary');
+        });
+      }
+
       const openDiaryBtn = container.querySelector('#btn-open-diary-tab');
       if (openDiaryBtn) {
         openDiaryBtn.addEventListener('click', () => switchTab('diary'));
@@ -1449,6 +1485,8 @@
       const mainEl = document.getElementById('main-content');
       if (appState.activeTab === 'today' && mainEl) {
         bindTodayEvents(mainEl);
+      } else if (appState.activeTab === 'diary' && mainEl && window.JonathanModules?.diary) {
+        window.JonathanModules.diary.bindEvents(mainEl, getModuleContext());
       }
     }
 

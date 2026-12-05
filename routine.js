@@ -380,12 +380,51 @@
 
   /* ---------- Module State ---------- */
   const CHECKIN_MOODS = [
-    { id: 'morning', label: '🌅 Ready', reply: 'Let us walk through today with peace and focus.' },
-    { id: 'grateful', label: '🙌 Grateful', reply: 'Thankfulness turns ordinary moments into blessings.' },
-    { id: 'tired', label: '🌿 Tired', reply: 'Pace yourself today—take one small step at a time.' },
-    { id: 'anxious', label: '🌊 Anxious', reply: 'Breathe slowly and hand every worry over to God.' },
-    { id: 'discouraged', label: '🔥 Need Strength', reply: 'Do not lose heart—God is with you in every effort.' }
+    {
+      id: 'morning',
+      label: '🌅 Ready', labelTe: '🌅 సిద్ధం',
+      reply: 'Let us walk through today with peace and focus.',
+      replyTe: 'శాంతితో, ఏకాగ్రతతో ఈరోజును అందంగా ప్రారంభించు.'
+    },
+    {
+      id: 'grateful',
+      label: '🙌 Grateful', labelTe: '🙌 కృతజ్ఞత',
+      reply: 'Thankfulness turns ordinary moments into blessings.',
+      replyTe: 'కృతజ్ఞత సాధారణ క్షణాలను కూడా ఆశీర్వాదాలుగా మారుస్తుంది.'
+    },
+    {
+      id: 'tired',
+      label: '🌿 Tired', labelTe: '🌿 అలసట',
+      reply: 'Pace yourself today—take one small step at a time.',
+      replyTe: 'నెమ్మదిగా ఒక్కో చిన్న అడుగు వేయి—దేవుడు నీకు నూతన బలం ఇస్తాడు.'
+    },
+    {
+      id: 'anxious',
+      label: '🌊 Anxious', labelTe: '🌊 ఆందోళన',
+      reply: 'Breathe slowly and hand every worry over to God.',
+      replyTe: 'నెమ్మదిగా ఊపిరి పీల్చుకుని నీ చింతలన్నీ దేవుని చేతికి అప్పగించు.'
+    },
+    {
+      id: 'discouraged',
+      label: '🔥 Need Strength', labelTe: '🔥 ధైర్యం కావాలి',
+      reply: 'Do not lose heart—God is with you in every effort.',
+      replyTe: 'ధైర్యం కోల్పోకు—నీ ప్రతి ప్రయత్నంలో దేవుడు నీతోనే ఉన్నాడు.'
+    }
   ];
+
+  function uiT(key, fallback) {
+    return window.JonathanLang ? window.JonathanLang.t(key, fallback) : fallback;
+  }
+
+  function activeContentLang() {
+    return window.JonathanLang?.getContentLang ? window.JonathanLang.getContentLang() : 'en';
+  }
+
+  function getVersesForContentLang() {
+    const lang = activeContentLang();
+    const filtered = state.versesCache.filter((v) => (v.lang === 'te' ? 'te' : 'en') === lang);
+    return filtered.length ? filtered : state.versesCache;
+  }
 
   const PRAYER_CATEGORIES = ['Personal', 'Family', 'Study / Exam', 'Health', 'Gratitude', 'Others'];
 
@@ -494,8 +533,8 @@
       gridHtml = `
         <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
           <div style="display:flex;justify-content:space-between;font-size:0.76rem;color:var(--text-muted);margin-bottom:4px;">
-            <span>Last 14 Days Consistency</span>
-            <span>Best streak: <strong>${streaks.best}d</strong></span>
+            <span>${uiT('grid_title', 'Last 14 Days Consistency')}</span>
+            <span>${uiT('grid_best', 'Best streak:')} <strong>${streaks.best}d</strong></span>
           </div>
           <div class="consistency-grid">${cells.join('')}</div>
         </div>
@@ -506,12 +545,12 @@
       <section class="progress-card">
         <div class="progress-top">
           <div class="progress-title">
-            ✅ Today's Progress: ${completed} / ${total} (${pct}%)
+            ${uiT('progress_today', "✅ Today's Progress:")} ${completed} / ${total} (${pct}%)
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <span class="streak-pill">🔥 ${streaks.current}d streak</span>
+            <span class="streak-pill">🔥 ${streaks.current}${uiT('streak_suffix', 'd streak')}</span>
             <button type="button" class="preset-btn" id="btn-toggle-consistency">
-              ${state.showConsistencyGrid ? 'Hide Grid' : '14d Grid'}
+              ${state.showConsistencyGrid ? uiT('grid_hide', 'Hide Grid') : uiT('grid_show', '14d Grid')}
             </button>
           </div>
         </div>
@@ -528,22 +567,29 @@
      ============================================================ */
   function getDailyVerse(ctx) {
     const todayStr = toLocalDateStr();
-    const list = state.versesCache;
+    const cLang = activeContentLang();
+    const list = getVersesForContentLang();
     if (!list.length) {
-      return {
-        id: 'fallback_daily',
-        reference: 'Lamentations 3:22-23 (KJV)',
-        text: "It is of the LORD's mercies that we are not consumed, because his compassions fail not. They are new every morning: great is thy faithfulness."
-      };
+      return cLang === 'te'
+        ? {
+            id: 'fallback_daily_te',
+            lang: 'te',
+            reference: 'విలాపవాక్యములు 3:22-23',
+            text: 'యెహోవా కృప ఎన్నడూ తరిగిపోదు, ఆయన వాత్సల్యతకు అంతము లేదు. అనుదినము ఉదయమున అవి నూతనముగా పుట్టుచున్నవి.'
+          }
+        : {
+            id: 'fallback_daily',
+            lang: 'en',
+            reference: 'Lamentations 3:22-23 (KJV)',
+            text: "It is of the LORD's mercies that we are not consumed, because his compassions fail not. They are new every morning: great is thy faithfulness."
+          };
     }
 
-    // If user already picked a verse today (or refreshed it), honor it
     if (state.checkin.date === todayStr && state.checkin.verseId) {
       const found = list.find((v) => v.id === state.checkin.verseId);
       if (found) return found;
     }
 
-    // Deterministic daily pick from calendar date
     let hash = 0;
     for (let i = 0; i < todayStr.length; i++) {
       hash = (hash * 31 + todayStr.charCodeAt(i)) % 100000;
@@ -564,13 +610,14 @@
     const verse = getDailyVerse(ctx);
     const activeMood = state.checkin.date === todayStr ? state.checkin.mood : '';
     const moodMeta = CHECKIN_MOODS.find((m) => m.id === activeMood);
+    const teContent = activeContentLang() === 'te';
 
     return `
       <section class="checkin-card">
         <div class="checkin-top">
-          <span class="checkin-label">✨ Daily Companion Check-In</span>
+          <span class="checkin-label">${uiT('checkin_label', '✨ Daily Companion Check-In')}</span>
           <div style="display:flex;gap:6px;">
-            <button type="button" class="preset-btn" id="btn-checkin-speak" title="Read Verse Aloud">🔊 Listen</button>
+            <button type="button" class="preset-btn" id="btn-checkin-speak" title="Read Verse Aloud">${uiT('checkin_listen', '🔊 Listen')}</button>
             <button type="button" class="preset-btn" id="btn-checkin-next-verse" title="New Verse">🔄</button>
           </div>
         </div>
@@ -579,18 +626,18 @@
         <div class="checkin-verse-ref">— ${ctx.escapeHtml(verse.reference)}</div>
 
         <div style="font-size:0.78rem;color:var(--text-muted);font-weight:600;">
-          How is your heart today?
+          ${uiT('checkin_heart_q', 'How is your heart today?')}
         </div>
         <div class="checkin-mood-row">
           ${CHECKIN_MOODS.map(
-            (m) => `<button type="button" class="checkin-mood-pill ${activeMood === m.id ? 'active' : ''}" data-checkin-mood="${m.id}">${m.label}</button>`
+            (m) => `<button type="button" class="checkin-mood-pill ${activeMood === m.id ? 'active' : ''}" data-checkin-mood="${m.id}">${teContent ? m.labelTe : m.label}</button>`
           ).join('')}
         </div>
 
         ${
           moodMeta
             ? `<div style="margin-top:8px;font-size:0.82rem;color:var(--primary);background:var(--accent-soft);padding:7px 10px;border-radius:8px;">
-                 💬 ${ctx.escapeHtml(moodMeta.reply)}
+                 💬 ${ctx.escapeHtml(teContent ? moodMeta.replyTe : moodMeta.reply)}
                </div>`
             : ''
         }
@@ -599,12 +646,12 @@
           ${
             activeOrNextSlot
               ? `<button type="button" class="btn btn-focus" style="padding:7px 12px;font-size:0.8rem;flex:1;" data-checkin-focus="${activeOrNextSlot.id}">
-                   🎯 Focus: ${ctx.escapeHtml(activeOrNextSlot.name)}
+                   ${uiT('checkin_focus', '🎯 Focus:')} ${ctx.escapeHtml(activeOrNextSlot.name)}
                  </button>`
               : ''
           }
           <button type="button" class="btn btn-soft" style="padding:7px 12px;font-size:0.8rem;" id="btn-checkin-talk">
-            🎙️ Talk to Jonathan
+            ${uiT('checkin_talk', '🎙️ Talk to Jonathan')}
           </button>
         </div>
       </section>
@@ -632,25 +679,27 @@
       });
     });
 
-    // Check-in: Speak verse aloud
+    // Check-in: Speak verse aloud in matching language
     const speakBtn = container.querySelector('#btn-checkin-speak');
     if (speakBtn) {
       speakBtn.addEventListener('click', () => {
         const v = getDailyVerse(ctx);
         const cleanRef = (v.reference || '').replace(/\s*\(KJV\)/i, '');
         if (window.JonathanModules?.voice?.speakWarm) {
-          window.JonathanModules.voice.speakWarm(`${cleanRef}. ${v.text}`);
+          window.JonathanModules.voice.speakWarm(`${cleanRef}. ${v.text}`, {
+            lang: v.lang === 'te' ? 'te-IN' : 'en-IN'
+          });
         } else {
           ctx.showToast(v.reference);
         }
       });
     }
 
-    // Check-in: Refresh daily verse
+    // Check-in: Refresh daily verse in active content language
     const nextVBtn = container.querySelector('#btn-checkin-next-verse');
     if (nextVBtn) {
       nextVBtn.addEventListener('click', () => {
-        const list = state.versesCache;
+        const list = getVersesForContentLang();
         if (!list.length) return;
         const todayStr = toLocalDateStr();
         const mood = state.checkin.date === todayStr ? state.checkin.mood : '';
@@ -667,12 +716,12 @@
       });
     }
 
-    // Check-in: Mood selection (switches verse to match mood!)
+    // Check-in: Mood selection (switches verse in active content language!)
     container.querySelectorAll('[data-checkin-mood]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mood = btn.dataset.checkinMood;
         const todayStr = toLocalDateStr();
-        const list = state.versesCache;
+        const list = getVersesForContentLang();
         let pool = list.filter((v) => Array.isArray(v.moodTags) && v.moodTags.includes(mood));
         if (!pool.length) pool = list;
         const chosen = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
@@ -851,15 +900,15 @@
                       !isAns
                         ? `
                           <button type="button" class="prayer-btn ${prayedToday ? 'prayed-today' : ''}" data-prayer-pray="${p.id}">
-                            ${prayedToday ? '✓ Prayed Today' : '🙏 Prayed Today'}
+                            ${prayedToday ? uiT('prayer_prayed_done', '✓ Prayed Today') : uiT('prayer_prayed_btn', '🙏 Prayed Today')}
                           </button>
                           <button type="button" class="prayer-btn answer-cta" data-prayer-answer="${p.id}">
-                            ✨ Mark Answered
+                            ${uiT('prayer_mark_ans', '✨ Mark Answered')}
                           </button>
                         `
                         : `
                           <button type="button" class="prayer-btn" data-prayer-reopen="${p.id}">
-                            ↩ Move to Active
+                            ${uiT('prayer_reopen', '↩ Move to Active')}
                           </button>
                         `
                     }
@@ -879,13 +928,13 @@
       <div class="schedule-toolbar">
         <div class="segmented">
           <button type="button" class="segmented-btn ${state.prayerFilter === 'active' ? 'active' : ''}" data-prayer-filter="active">
-            Active (${activeList.length})
+            ${uiT('prayer_active', 'Active')} (${activeList.length})
           </button>
           <button type="button" class="segmented-btn ${state.prayerFilter === 'answered' ? 'active' : ''}" data-prayer-filter="answered">
-            Answered (${answeredList.length})
+            ${uiT('prayer_answered', 'Answered')} (${answeredList.length})
           </button>
         </div>
-        <button type="button" id="btn-prayer-new" class="btn btn-primary">+ Add Prayer</button>
+        <button type="button" id="btn-prayer-new" class="btn btn-primary">${uiT('prayer_add', '+ Add Prayer')}</button>
       </div>
 
       ${cardsHtml}

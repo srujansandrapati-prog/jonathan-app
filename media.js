@@ -1,11 +1,147 @@
 /* ============================================================
-   JONATHAN — TASK 1.5: LOCAL MEDIA LIBRARY & SLOT ATTACHMENTS
-   (Photos, Videos, Exercise Material & Songs — 100% Offline)
+   JONATHAN — TASKS 1.5 & 1.6:
+   PERSISTENT BACKGROUND AUDIO ENGINE, LOCAL MEDIA LIBRARY,
+   SLOT ATTACHMENTS & FULL-SCREEN FOCUS MODE
    ============================================================ */
 (function () {
   window.JonathanModules = window.JonathanModules || {};
 
+  const ACTIVE_TIMER_KEY = 'jonathan_active_timer_v1';
+
   const MEDIA_STYLES = `
+    /* Extra bottom padding when persistent mini-player is visible */
+    body.has-audio-dock .main-content {
+      padding-bottom: calc(var(--nav-height) + 106px + env(safe-area-inset-bottom)) !important;
+    }
+
+    body.has-audio-dock .toast {
+      bottom: calc(var(--nav-height) + 92px + env(safe-area-inset-bottom));
+    }
+
+    /* Persistent Audio Mini-Player Dock (lives outside #app so tab switches never stop music) */
+    .audio-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
+      z-index: 40;
+      background: linear-gradient(135deg, #0f172a, #1e3a8a);
+      color: #ffffff;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 8px 14px 10px;
+      box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.22);
+      display: none;
+    }
+
+    .audio-dock.visible {
+      display: block;
+    }
+
+    .audio-dock-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .audio-dock-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .audio-dock-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.14);
+      display: grid;
+      place-items: center;
+      font-size: 0.95rem;
+      flex-shrink: 0;
+    }
+
+    .audio-dock-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .audio-dock-sub {
+      font-size: 0.72rem;
+      color: rgba(255, 255, 255, 0.75);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .audio-dock-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .audio-ctrl-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.12);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+
+    .audio-ctrl-btn.primary {
+      background: #3b82f6;
+      width: 38px;
+      height: 38px;
+    }
+
+    .audio-ctrl-btn.active-loop {
+      background: rgba(250, 204, 21, 0.25);
+      color: #fde047;
+    }
+
+    .audio-seek-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .audio-seek-slider {
+      flex: 1;
+      accent-color: #60a5fa;
+      height: 4px;
+      cursor: pointer;
+    }
+
+    @media (min-width: 768px) {
+      .audio-dock {
+        left: auto;
+        right: 20px;
+        bottom: 20px;
+        width: 360px;
+        border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+      }
+
+      body.has-audio-dock .main-content {
+        padding-bottom: 110px !important;
+      }
+
+      body.has-audio-dock .toast {
+        bottom: 110px;
+      }
+    }
+
+    /* Media Library & Cards */
     .media-filter-bar {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -120,9 +256,32 @@
       margin-bottom: 10px;
     }
 
-    .media-preview-audio {
-      width: 100%;
+    /* Persistent Song Trigger Bar inside Cards */
+    .song-play-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      border: 1px solid #bfdbfe;
       margin-bottom: 10px;
+    }
+
+    .song-play-row.is-active {
+      background: #dcfce7;
+      border-color: #86efac;
+    }
+
+    .song-play-status {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--primary);
+    }
+
+    .song-play-row.is-active .song-play-status {
+      color: var(--success);
     }
 
     .media-card-actions {
@@ -181,6 +340,259 @@
       border-radius: 10px;
       background: var(--surface-soft);
     }
+
+    /* ============================================================
+       FULL-SCREEN FOCUS MODE OVERLAY
+       ============================================================ */
+    .focus-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: linear-gradient(160deg, #0b1224 0%, #172554 55%, #0f172a 100%);
+      color: #f8fafc;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .focus-overlay.open {
+      display: flex;
+    }
+
+    .focus-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(15, 23, 42, 0.55);
+      flex-shrink: 0;
+    }
+
+    .focus-slot-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.2;
+    }
+
+    .focus-slot-sub {
+      font-size: 0.76rem;
+      color: #93c5fd;
+    }
+
+    .focus-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .focus-icon-btn {
+      padding: 7px 11px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .focus-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-width: 780px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* Focus Timer Card */
+    .focus-timer-card {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .focus-timer-card.solo-hero {
+      padding: 32px 18px;
+    }
+
+    .focus-clock {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 2.6rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: #ffffff;
+      line-height: 1.15;
+    }
+
+    .focus-timer-card.solo-hero .focus-clock {
+      font-size: 3.3rem;
+    }
+
+    .focus-clock.running {
+      color: #4ade80;
+    }
+
+    .focus-clock-sub {
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      margin-top: 4px;
+    }
+
+    .focus-timer-btns {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .focus-btn-start {
+      background: #2563eb;
+      color: #ffffff;
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .focus-btn-stop {
+      background: #ef4444;
+      color: #ffffff;
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .focus-btn-ghost {
+      background: rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    /* Focus Visual Stage (Photos / Videos) */
+    .focus-stage-card {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .focus-stage-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .focus-media-frame {
+      width: 100%;
+      background: #020617;
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 220px;
+      max-height: 44vh;
+    }
+
+    .focus-media-frame img,
+    .focus-media-frame video {
+      width: 100%;
+      max-height: 44vh;
+      object-fit: contain;
+      display: block;
+    }
+
+    .focus-media-caption {
+      font-size: 0.86rem;
+      color: #e2e8f0;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 9px 12px;
+      border-radius: 10px;
+      white-space: pre-wrap;
+    }
+
+    .focus-visual-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .focus-notes-card {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+
+    .focus-notes-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #93c5fd;
+      margin-bottom: 5px;
+    }
+
+    .focus-notes-text {
+      font-size: 0.9rem;
+      color: #f1f5f9;
+      white-space: pre-wrap;
+      line-height: 1.5;
+    }
+
+    /* Focus Bottom Music Deck */
+    .focus-music-dock {
+      flex-shrink: 0;
+      background: rgba(15, 23, 42, 0.92);
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+
+    .focus-music-inner {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    .focus-track-pills {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+    }
+
+    .focus-track-pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+      font-size: 0.76rem;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .focus-track-pill.active {
+      background: #2563eb;
+      color: #ffffff;
+    }
   `;
 
   function injectStyles() {
@@ -191,7 +603,9 @@
     document.head.appendChild(style);
   }
 
-  /* ---------- Object URL Cache ---------- */
+  /* ============================================================
+     1. OBJECT URL CACHE & FORMATTING HELPERS
+     ============================================================ */
   const urlCache = new Map();
 
   function getMediaUrl(item) {
@@ -220,6 +634,28 @@
     return `${(b / (1024 * 1024)).toFixed(1)} MB`;
   }
 
+  function formatMmSs(seconds) {
+    const s = Math.max(0, Math.floor(Number(seconds) || 0));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${m}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function formatHhMmSs(totalSeconds) {
+    const sec = Math.max(0, Math.floor(totalSeconds || 0));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    return [h, m, s].map((n) => String(n).padStart(2, '0')).join(':');
+  }
+
+  function toLocalDateStr(d = new Date()) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   function detectMediaType(file) {
     const mime = (file?.type || '').toLowerCase();
     const name = (file?.name || '').toLowerCase();
@@ -239,7 +675,801 @@
     return { icon: '🖼️', label: 'Photo', cls: 'media-type-photo' };
   }
 
-  /* ---------- Module State ---------- */
+  /* ============================================================
+     2. PERSISTENT GLOBAL AUDIO ENGINE (NEVER STOPS ON TAB CHANGE)
+     ============================================================ */
+  const audioEl = new Audio();
+  audioEl.preload = 'metadata';
+
+  const audioState = {
+    queue: [],
+    currentIndex: -1,
+    currentItem: null,
+    isPlaying: false,
+    loopMode: 'all', // 'all' | 'one' | 'off'
+    dockEl: null,
+    seeking: false
+  };
+
+  function updateMediaSessionMetadata(item) {
+    if (!('mediaSession' in navigator) || !item) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: item.title || 'Song',
+        artist: 'Jonathan Companion',
+        album: 'Local Library'
+      });
+      navigator.mediaSession.setActionHandler('play', () => JonathanAudio.togglePlay());
+      navigator.mediaSession.setActionHandler('pause', () => JonathanAudio.togglePlay());
+      navigator.mediaSession.setActionHandler('previoustrack', () => JonathanAudio.prev());
+      navigator.mediaSession.setActionHandler('nexttrack', () => JonathanAudio.next());
+    } catch (_) {}
+  }
+
+  function ensureAudioDock() {
+    injectStyles();
+    if (audioState.dockEl && document.body.contains(audioState.dockEl)) {
+      return audioState.dockEl;
+    }
+    const dock = document.createElement('div');
+    dock.id = 'jonathan-audio-dock';
+    dock.className = 'audio-dock';
+    dock.innerHTML = `
+      <div class="audio-dock-top">
+        <div class="audio-dock-meta">
+          <div class="audio-dock-icon">🎵</div>
+          <div style="min-width:0;">
+            <div class="audio-dock-title" data-dock-title>Not playing</div>
+            <div class="audio-dock-sub" data-dock-time>0:00 / 0:00</div>
+          </div>
+        </div>
+        <div class="audio-dock-controls">
+          <button type="button" class="audio-ctrl-btn" data-dock-prev title="Previous" aria-label="Previous song">⏮</button>
+          <button type="button" class="audio-ctrl-btn primary" data-dock-toggle title="Play/Pause" aria-label="Play or pause">▶</button>
+          <button type="button" class="audio-ctrl-btn" data-dock-next title="Next" aria-label="Next song">⏭</button>
+          <button type="button" class="audio-ctrl-btn" data-dock-loop title="Loop mode" aria-label="Toggle loop">🔁</button>
+          <button type="button" class="audio-ctrl-btn" data-dock-close title="Stop & close" aria-label="Close player">✕</button>
+        </div>
+      </div>
+      <div class="audio-seek-row">
+        <input type="range" class="audio-seek-slider" data-dock-seek min="0" max="100" value="0" step="0.5" aria-label="Seek audio" />
+      </div>
+    `;
+    document.body.appendChild(dock);
+
+    dock.querySelector('[data-dock-prev]').addEventListener('click', () => JonathanAudio.prev());
+    dock.querySelector('[data-dock-toggle]').addEventListener('click', () => JonathanAudio.togglePlay());
+    dock.querySelector('[data-dock-next]').addEventListener('click', () => JonathanAudio.next());
+    dock.querySelector('[data-dock-loop]').addEventListener('click', () => JonathanAudio.cycleLoop());
+    dock.querySelector('[data-dock-close]').addEventListener('click', () => JonathanAudio.stopAndHide());
+
+    const slider = dock.querySelector('[data-dock-seek]');
+    slider.addEventListener('input', () => {
+      audioState.seeking = true;
+      if (audioEl.duration && isFinite(audioEl.duration)) {
+        audioEl.currentTime = (Number(slider.value) / 100) * audioEl.duration;
+      }
+    });
+    slider.addEventListener('change', () => {
+      audioState.seeking = false;
+    });
+
+    audioState.dockEl = dock;
+    return dock;
+  }
+
+  function syncAllAudioUIs() {
+    const dock = ensureAudioDock();
+    const item = audioState.currentItem;
+    const isFocusOpen = focusState.isOpen;
+
+    // Show mini-player dock whenever a song is loaded AND Focus Mode isn't covering the screen
+    const showDock = Boolean(item) && !isFocusOpen;
+    dock.classList.toggle('visible', showDock);
+    document.body.classList.toggle('has-audio-dock', showDock);
+
+    const cur = audioEl.currentTime || 0;
+    const dur = isFinite(audioEl.duration) ? audioEl.duration : 0;
+    const pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
+    const timeText = `${formatMmSs(cur)} / ${formatMmSs(dur)}`;
+    const playIcon = audioState.isPlaying ? '⏸' : '▶';
+    const loopIcon = audioState.loopMode === 'one' ? '🔂' : '🔁';
+    const loopActive = audioState.loopMode !== 'off';
+
+    if (item) {
+      dock.querySelector('[data-dock-title]').textContent = item.title || 'Song';
+      dock.querySelector('[data-dock-time]').textContent = timeText;
+      dock.querySelector('[data-dock-toggle]').textContent = playIcon;
+      const loopBtn = dock.querySelector('[data-dock-loop]');
+      loopBtn.textContent = loopIcon;
+      loopBtn.classList.toggle('active-loop', loopActive);
+      const slider = dock.querySelector('[data-dock-seek]');
+      if (!audioState.seeking) slider.value = String(pct);
+    }
+
+    // Sync any inline song buttons inside Media Library / Slot Detail
+    document.querySelectorAll('[data-song-row-id]').forEach((row) => {
+      const id = row.dataset.songRowId;
+      const isThis = Boolean(item && item.id === id);
+      row.classList.toggle('is-active', isThis);
+      const statusEl = row.querySelector('[data-song-status]');
+      const btnEl = row.querySelector('[data-play-song]');
+      if (statusEl) {
+        statusEl.textContent = isThis
+          ? (audioState.isPlaying ? 'Playing in background • keeps playing across tabs' : 'Paused in player')
+          : 'Tap Play (keeps playing if you switch tabs)';
+      }
+      if (btnEl) {
+        btnEl.textContent = isThis && audioState.isPlaying ? '⏸ Pause' : '▶ Play';
+      }
+    });
+
+    // Sync Focus Mode audio controls if Focus Mode is open
+    if (isFocusOpen && focusState.overlayEl) {
+      const fTitle = focusState.overlayEl.querySelector('[data-focus-audio-title]');
+      const fTime = focusState.overlayEl.querySelector('[data-focus-audio-time]');
+      const fToggle = focusState.overlayEl.querySelector('[data-focus-audio-toggle]');
+      const fLoop = focusState.overlayEl.querySelector('[data-focus-audio-loop]');
+      const fSeek = focusState.overlayEl.querySelector('[data-focus-audio-seek]');
+      if (fTitle) fTitle.textContent = item ? item.title : 'Select a song below to play';
+      if (fTime) fTime.textContent = item ? timeText : '0:00 / 0:00';
+      if (fToggle) fToggle.textContent = playIcon;
+      if (fLoop) {
+        fLoop.textContent = loopIcon;
+        fLoop.classList.toggle('active-loop', loopActive);
+      }
+      if (fSeek && !audioState.seeking) fSeek.value = String(pct);
+
+      focusState.overlayEl.querySelectorAll('[data-focus-pick-song]').forEach((pill) => {
+        pill.classList.toggle('active', Boolean(item && pill.dataset.focusPickSong === item.id));
+      });
+    }
+  }
+
+  audioEl.addEventListener('play', () => {
+    audioState.isPlaying = true;
+    syncAllAudioUIs();
+  });
+
+  audioEl.addEventListener('pause', () => {
+    audioState.isPlaying = false;
+    syncAllAudioUIs();
+  });
+
+  audioEl.addEventListener('timeupdate', () => {
+    syncAllAudioUIs();
+  });
+
+  audioEl.addEventListener('loadedmetadata', () => {
+    syncAllAudioUIs();
+  });
+
+  audioEl.addEventListener('ended', () => {
+    if (audioState.loopMode === 'one') {
+      audioEl.currentTime = 0;
+      audioEl.play().catch(() => {});
+      return;
+    }
+    if (audioState.queue.length > 1) {
+      const nextIdx = audioState.currentIndex + 1;
+      if (nextIdx < audioState.queue.length) {
+        JonathanAudio.playIndex(nextIdx);
+        return;
+      }
+      if (audioState.loopMode === 'all') {
+        JonathanAudio.playIndex(0);
+        return;
+      }
+    } else if (audioState.loopMode === 'all' && audioState.currentItem) {
+      audioEl.currentTime = 0;
+      audioEl.play().catch(() => {});
+      return;
+    }
+    audioState.isPlaying = false;
+    syncAllAudioUIs();
+  });
+
+  const JonathanAudio = {
+    getCurrentItem() {
+      return audioState.currentItem;
+    },
+
+    isPlayingId(id) {
+      return Boolean(audioState.currentItem && audioState.currentItem.id === id && audioState.isPlaying);
+    },
+
+    playSong(item, queueList) {
+      if (!item) return;
+      const songsQueue =
+        Array.isArray(queueList) && queueList.length > 0
+          ? queueList.filter((m) => m.type === 'song')
+          : [item];
+
+      // If clicking the exact same song, just toggle play/pause
+      if (audioState.currentItem && audioState.currentItem.id === item.id) {
+        this.togglePlay();
+        return;
+      }
+
+      audioState.queue = songsQueue;
+      audioState.currentIndex = Math.max(0, songsQueue.findIndex((s) => s.id === item.id));
+      audioState.currentItem = item;
+
+      const url = getMediaUrl(item);
+      if (!url) return;
+
+      audioEl.src = url;
+      audioEl.load();
+      audioEl.play().catch(() => {});
+      updateMediaSessionMetadata(item);
+      syncAllAudioUIs();
+    },
+
+    playIndex(index) {
+      if (!audioState.queue.length) return;
+      const safeIdx = ((index % audioState.queue.length) + audioState.queue.length) % audioState.queue.length;
+      const item = audioState.queue[safeIdx];
+      audioState.currentIndex = safeIdx;
+      audioState.currentItem = item;
+      const url = getMediaUrl(item);
+      if (!url) return;
+      audioEl.src = url;
+      audioEl.load();
+      audioEl.play().catch(() => {});
+      updateMediaSessionMetadata(item);
+      syncAllAudioUIs();
+    },
+
+    togglePlay() {
+      if (!audioState.currentItem) return;
+      if (audioEl.paused) {
+        audioEl.play().catch(() => {});
+      } else {
+        audioEl.pause();
+      }
+      syncAllAudioUIs();
+    },
+
+    next() {
+      if (!audioState.queue.length) return;
+      this.playIndex(audioState.currentIndex + 1);
+    },
+
+    prev() {
+      if (!audioState.queue.length) return;
+      if (audioEl.currentTime > 3) {
+        audioEl.currentTime = 0;
+        return;
+      }
+      this.playIndex(audioState.currentIndex - 1);
+    },
+
+    cycleLoop() {
+      if (audioState.loopMode === 'all') audioState.loopMode = 'one';
+      else if (audioState.loopMode === 'one') audioState.loopMode = 'off';
+      else audioState.loopMode = 'all';
+      syncAllAudioUIs();
+    },
+
+    stopAndHide() {
+      audioEl.pause();
+      audioEl.removeAttribute('src');
+      audioEl.load();
+      audioState.currentItem = null;
+      audioState.currentIndex = -1;
+      audioState.isPlaying = false;
+      syncAllAudioUIs();
+    },
+
+    stopIfPlaying(id) {
+      if (audioState.currentItem && audioState.currentItem.id === id) {
+        this.stopAndHide();
+      }
+    }
+  };
+
+  window.JonathanAudio = JonathanAudio;
+
+  /* ============================================================
+     3. FULL-SCREEN FOCUS MODE (TIMER + VISUAL MEDIA + MUSIC)
+     ============================================================ */
+  const focusState = {
+    isOpen: false,
+    slotId: null,
+    ctx: null,
+    overlayEl: null,
+    visualIndex: 0,
+    videoLoop: true,
+    confirmDiscard: false,
+    showLibrarySongs: false,
+    wakeLock: null,
+    tickHandle: null
+  };
+
+  function readActiveTimer() {
+    try {
+      const raw = localStorage.getItem(ACTIVE_TIMER_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.slotId && parsed.startedAt ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeActiveTimer(obj) {
+    try {
+      if (!obj) localStorage.removeItem(ACTIVE_TIMER_KEY);
+      else localStorage.setItem(ACTIVE_TIMER_KEY, JSON.stringify(obj));
+    } catch (_) {}
+  }
+
+  async function requestWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    try {
+      focusState.wakeLock = await navigator.wakeLock.request('screen');
+    } catch (_) {}
+  }
+
+  function releaseWakeLock() {
+    if (focusState.wakeLock) {
+      try { focusState.wakeLock.release(); } catch (_) {}
+      focusState.wakeLock = null;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && focusState.isOpen) {
+      requestWakeLock();
+    }
+  });
+
+  function ensureFocusOverlay() {
+    injectStyles();
+    if (focusState.overlayEl && document.body.contains(focusState.overlayEl)) {
+      return focusState.overlayEl;
+    }
+    const el = document.createElement('div');
+    el.id = 'jonathan-focus-overlay';
+    el.className = 'focus-overlay';
+    document.body.appendChild(el);
+    focusState.overlayEl = el;
+    return el;
+  }
+
+  function getAttachedMediaForSlot(slotId) {
+    const links = state.attachments.filter((a) => a.slotId === slotId);
+    return links
+      .map((link) => state.items.find((m) => m.id === link.mediaId))
+      .filter(Boolean);
+  }
+
+  function startFocusTick() {
+    if (focusState.tickHandle) clearInterval(focusState.tickHandle);
+    focusState.tickHandle = setInterval(() => {
+      if (!focusState.isOpen || !focusState.overlayEl) return;
+      const active = readActiveTimer();
+      const clockEl = focusState.overlayEl.querySelector('#focus-clock-display');
+      if (!clockEl) return;
+      if (active && active.slotId === focusState.slotId) {
+        const elapsed = Math.max(0, Math.floor((Date.now() - active.startedAt) / 1000));
+        clockEl.textContent = formatHhMmSs(elapsed);
+      }
+    }, 400);
+  }
+
+  function pauseFocusVideos() {
+    if (!focusState.overlayEl) return;
+    focusState.overlayEl.querySelectorAll('video').forEach((v) => {
+      try { v.pause(); } catch (_) {}
+    });
+  }
+
+  async function focusStartTimer(slot) {
+    const ctx = focusState.ctx;
+    if (!ctx || !slot) return;
+    const existing = readActiveTimer();
+    if (existing && existing.slotId !== slot.id) {
+      await focusStopAndSaveTimer(true);
+    }
+    writeActiveTimer({
+      slotId: slot.id,
+      slotName: slot.name,
+      startedAt: Date.now()
+    });
+    focusState.confirmDiscard = false;
+    await ctx.refreshData();
+    ctx.rerender();
+    renderFocusOverlay();
+    ctx.showToast(`Focus timer started for ${slot.name}`);
+  }
+
+  async function focusStopAndSaveTimer(silent = false) {
+    const ctx = focusState.ctx;
+    const active = readActiveTimer();
+    if (!ctx || !active) return;
+
+    const endedAt = Date.now();
+    const duration = Math.max(1, Math.round((endedAt - active.startedAt) / 1000));
+    const startDate = new Date(active.startedAt);
+    const endDate = new Date(endedAt);
+
+    const record = {
+      id: ctx.db.generateId('session'),
+      slotId: active.slotId,
+      slotName: active.slotName,
+      date: toLocalDateStr(startDate),
+      startTime: startDate.toISOString(),
+      endTime: endDate.toISOString(),
+      duration
+    };
+
+    writeActiveTimer(null);
+    focusState.confirmDiscard = false;
+    await ctx.db.put(ctx.STORES.TIMER_SESSIONS, record);
+    await ctx.refreshData();
+    ctx.rerender();
+    if (focusState.isOpen) renderFocusOverlay();
+    if (!silent) {
+      ctx.showToast(`Session saved (${formatHhMmSs(duration)})`);
+    }
+  }
+
+  async function focusDiscardTimer() {
+    const ctx = focusState.ctx;
+    writeActiveTimer(null);
+    focusState.confirmDiscard = false;
+    if (ctx) {
+      await ctx.refreshData();
+      ctx.rerender();
+      ctx.showToast('Timer discarded.');
+    }
+    if (focusState.isOpen) renderFocusOverlay();
+  }
+
+  function renderFocusOverlay() {
+    const overlay = ensureFocusOverlay();
+    const ctx = focusState.ctx;
+    if (!ctx || !focusState.isOpen) return;
+
+    const slot = (ctx.slots || []).find((s) => s.id === focusState.slotId);
+    if (!slot) {
+      closeFocusMode();
+      return;
+    }
+
+    const attached = getAttachedMediaForSlot(slot.id);
+    const visuals = attached.filter((m) => m.type === 'photo' || m.type === 'video');
+    const slotSongs = attached.filter((m) => m.type === 'song');
+    const allLibrarySongs = state.items.filter((m) => m.type === 'song');
+    const displayedSongs =
+      slotSongs.length > 0 && !focusState.showLibrarySongs ? slotSongs : allLibrarySongs;
+
+    if (focusState.visualIndex >= visuals.length) focusState.visualIndex = 0;
+    const currentVisual = visuals[focusState.visualIndex] || null;
+
+    const activeTimer = readActiveTimer();
+    const isThisRunning = Boolean(activeTimer && activeTimer.slotId === slot.id);
+    const isOtherRunning = Boolean(activeTimer && activeTimer.slotId !== slot.id);
+    const elapsedSec = isThisRunning
+      ? Math.max(0, Math.floor((Date.now() - activeTimer.startedAt) / 1000))
+      : 0;
+
+    let visualStageHtml = '';
+    if (currentVisual) {
+      const url = getMediaUrl(currentVisual);
+      const isVideo = currentVisual.type === 'video';
+      visualStageHtml = `
+        <section class="focus-stage-card">
+          <div class="focus-stage-header">
+            <div style="font-size:0.88rem;font-weight:700;color:#ffffff;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              ${isVideo ? '🎬' : '🖼️'} ${ctx.escapeHtml(currentVisual.title)}
+            </div>
+            ${
+              isVideo
+                ? `<button type="button" class="focus-icon-btn" id="focus-toggle-vloop" style="font-size:0.74rem;padding:4px 9px;">
+                     ${focusState.videoLoop ? '🔁 Loop On' : 'Loop Off'}
+                   </button>`
+                : ''
+            }
+          </div>
+
+          <div class="focus-media-frame">
+            ${
+              url
+                ? isVideo
+                  ? `<video id="focus-stage-video" src="${url}" controls playsinline ${focusState.videoLoop ? 'loop' : ''}></video>`
+                  : `<img src="${url}" alt="${ctx.escapeHtml(currentVisual.title)}" />`
+                : '<span style="color:#94a3b8;font-size:0.85rem;">Media preview unavailable</span>'
+            }
+          </div>
+
+          ${currentVisual.notes ? `<div class="focus-media-caption">${ctx.escapeHtml(currentVisual.notes)}</div>` : ''}
+
+          ${
+            visuals.length > 1
+              ? `<div class="focus-visual-nav">
+                   <button type="button" class="focus-icon-btn" id="focus-vis-prev">‹ Prev</button>
+                   <span style="font-size:0.78rem;color:#cbd5e1;font-weight:600;">${focusState.visualIndex + 1} / ${visuals.length}</span>
+                   <button type="button" class="focus-icon-btn" id="focus-vis-next">Next ›</button>
+                 </div>`
+              : ''
+          }
+        </section>
+      `;
+    }
+
+    const notesHtml = slot.notes
+      ? `<section class="focus-notes-card">
+           <div class="focus-notes-label">Session Notes</div>
+           <div class="focus-notes-text">${ctx.escapeHtml(slot.notes)}</div>
+         </section>`
+      : '';
+
+    const curSong = audioState.currentItem;
+    const musicDeckHtml =
+      displayedSongs.length > 0 || curSong
+        ? `
+          <div class="focus-music-dock">
+            <div class="focus-music-inner">
+              ${
+                displayedSongs.length > 0
+                  ? `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                       <span style="font-size:0.72rem;font-weight:700;color:#93c5fd;text-transform:uppercase;letter-spacing:0.04em;">
+                         ${slotSongs.length > 0 && !focusState.showLibrarySongs ? `Slot Music (${slotSongs.length})` : `All Songs (${allLibrarySongs.length})`}
+                       </span>
+                       ${
+                         slotSongs.length > 0 && allLibrarySongs.length > slotSongs.length
+                           ? `<button type="button" id="focus-toggle-song-scope" style="font-size:0.72rem;color:#fde68a;font-weight:600;">
+                                ${focusState.showLibrarySongs ? 'Show Slot Songs' : 'Show All Library Songs'}
+                              </button>`
+                           : ''
+                       }
+                     </div>
+                     <div class="focus-track-pills">
+                       ${displayedSongs
+                         .map(
+                           (song) => `<button type="button" class="focus-track-pill ${curSong && curSong.id === song.id ? 'active' : ''}" data-focus-pick-song="${song.id}">🎵 ${ctx.escapeHtml(song.title)}</button>`
+                         )
+                         .join('')}
+                     </div>`
+                  : ''
+              }
+
+              <div class="audio-dock-top">
+                <div class="audio-dock-meta">
+                  <div class="audio-dock-icon">🎵</div>
+                  <div style="min-width:0;">
+                    <div class="audio-dock-title" data-focus-audio-title>${curSong ? ctx.escapeHtml(curSong.title) : 'Tap a song above to play'}</div>
+                    <div class="audio-dock-sub" data-focus-audio-time>0:00 / 0:00</div>
+                  </div>
+                </div>
+                <div class="audio-dock-controls">
+                  <button type="button" class="audio-ctrl-btn" data-focus-audio-prev aria-label="Previous">⏮</button>
+                  <button type="button" class="audio-ctrl-btn primary" data-focus-audio-toggle aria-label="Play or Pause">${audioState.isPlaying ? '⏸' : '▶'}</button>
+                  <button type="button" class="audio-ctrl-btn" data-focus-audio-next aria-label="Next">⏭</button>
+                  <button type="button" class="audio-ctrl-btn ${audioState.loopMode !== 'off' ? 'active-loop' : ''}" data-focus-audio-loop aria-label="Loop">${audioState.loopMode === 'one' ? '🔂' : '🔁'}</button>
+                </div>
+              </div>
+              <div class="audio-seek-row">
+                <input type="range" class="audio-seek-slider" data-focus-audio-seek min="0" max="100" value="0" step="0.5" aria-label="Seek audio" />
+              </div>
+            </div>
+          </div>
+        `
+        : `<div class="focus-music-dock">
+             <div class="focus-music-inner" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+               <span style="font-size:0.8rem;color:#94a3b8;">🎵 Add songs in the Media tab to play background music here.</span>
+             </div>
+           </div>`;
+
+    overlay.innerHTML = `
+      <header class="focus-topbar">
+        <div style="min-width:0;">
+          <div class="focus-slot-title">🎯 ${ctx.escapeHtml(slot.name)}</div>
+          <div class="focus-slot-sub">Focus Mode • Screen stays awake</div>
+        </div>
+        <div class="focus-top-actions">
+          <button type="button" class="focus-icon-btn" id="focus-fs-btn" title="Toggle Browser Fullscreen">⛶</button>
+          <button type="button" class="focus-icon-btn" id="focus-exit-btn">✕ Exit</button>
+        </div>
+      </header>
+
+      <div class="focus-body">
+        <section class="focus-timer-card ${!currentVisual ? 'solo-hero' : ''}">
+          <div id="focus-clock-display" class="focus-clock ${isThisRunning ? 'running' : ''}">
+            ${formatHhMmSs(elapsedSec)}
+          </div>
+          <div class="focus-clock-sub">
+            ${
+              isThisRunning
+                ? 'Session running • exiting Focus Mode will NOT stop your timer or music'
+                : isOtherRunning
+                ? `Another timer is active: ${ctx.escapeHtml(activeTimer.slotName)}`
+                : 'Tap Start Session to track this focus block'
+            }
+          </div>
+          <div class="focus-timer-btns">
+            ${
+              isThisRunning
+                ? `
+                  <button type="button" class="focus-btn-stop" id="focus-stop-timer">⏹ Stop &amp; Save</button>
+                  ${
+                    focusState.confirmDiscard
+                      ? '<button type="button" class="focus-btn-ghost" id="focus-confirm-discard">Tap to Discard</button>'
+                      : '<button type="button" class="focus-btn-ghost" id="focus-discard-timer">Discard</button>'
+                  }
+                `
+                : isOtherRunning
+                ? `<button type="button" class="focus-btn-start" id="focus-start-timer">▶ Switch Timer to This Slot</button>`
+                : `<button type="button" class="focus-btn-start" id="focus-start-timer">▶ Start Session</button>`
+            }
+          </div>
+        </section>
+
+        ${visualStageHtml}
+        ${notesHtml}
+      </div>
+
+      ${musicDeckHtml}
+    `;
+
+    // Bind Focus Mode events
+    overlay.querySelector('#focus-exit-btn').addEventListener('click', closeFocusMode);
+
+    overlay.querySelector('#focus-fs-btn').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        if (document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } else if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    const startBtn = overlay.querySelector('#focus-start-timer');
+    if (startBtn) startBtn.addEventListener('click', () => focusStartTimer(slot));
+
+    const stopBtn = overlay.querySelector('#focus-stop-timer');
+    if (stopBtn) stopBtn.addEventListener('click', () => focusStopAndSaveTimer(false));
+
+    const discardBtn = overlay.querySelector('#focus-discard-timer');
+    if (discardBtn) {
+      discardBtn.addEventListener('click', () => {
+        focusState.confirmDiscard = true;
+        renderFocusOverlay();
+      });
+    }
+
+    const confirmDiscardBtn = overlay.querySelector('#focus-confirm-discard');
+    if (confirmDiscardBtn) confirmDiscardBtn.addEventListener('click', focusDiscardTimer);
+
+    const prevVis = overlay.querySelector('#focus-vis-prev');
+    const nextVis = overlay.querySelector('#focus-vis-next');
+    if (prevVis) {
+      prevVis.addEventListener('click', () => {
+        pauseFocusVideos();
+        focusState.visualIndex = (focusState.visualIndex - 1 + visuals.length) % visuals.length;
+        renderFocusOverlay();
+      });
+    }
+    if (nextVis) {
+      nextVis.addEventListener('click', () => {
+        pauseFocusVideos();
+        focusState.visualIndex = (focusState.visualIndex + 1) % visuals.length;
+        renderFocusOverlay();
+      });
+    }
+
+    const vLoopBtn = overlay.querySelector('#focus-toggle-vloop');
+    if (vLoopBtn) {
+      vLoopBtn.addEventListener('click', () => {
+        focusState.videoLoop = !focusState.videoLoop;
+        const vid = overlay.querySelector('#focus-stage-video');
+        if (vid) vid.loop = focusState.videoLoop;
+        vLoopBtn.textContent = focusState.videoLoop ? '🔁 Loop On' : 'Loop Off';
+      });
+    }
+
+    const scopeBtn = overlay.querySelector('#focus-toggle-song-scope');
+    if (scopeBtn) {
+      scopeBtn.addEventListener('click', () => {
+        focusState.showLibrarySongs = !focusState.showLibrarySongs;
+        renderFocusOverlay();
+      });
+    }
+
+    overlay.querySelectorAll('[data-focus-pick-song]').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        const song = displayedSongs.find((s) => s.id === pill.dataset.focusPickSong);
+        if (song) JonathanAudio.playSong(song, displayedSongs);
+      });
+    });
+
+    const fPrev = overlay.querySelector('[data-focus-audio-prev]');
+    const fToggle = overlay.querySelector('[data-focus-audio-toggle]');
+    const fNext = overlay.querySelector('[data-focus-audio-next]');
+    const fLoop = overlay.querySelector('[data-focus-audio-loop]');
+    const fSeek = overlay.querySelector('[data-focus-audio-seek]');
+
+    if (fPrev) fPrev.addEventListener('click', () => JonathanAudio.prev());
+    if (fNext) fNext.addEventListener('click', () => JonathanAudio.next());
+    if (fLoop) fLoop.addEventListener('click', () => JonathanAudio.cycleLoop());
+    if (fToggle) {
+      fToggle.addEventListener('click', () => {
+        if (!audioState.currentItem && displayedSongs.length > 0) {
+          JonathanAudio.playSong(displayedSongs[0], displayedSongs);
+        } else {
+          JonathanAudio.togglePlay();
+        }
+      });
+    }
+    if (fSeek) {
+      fSeek.addEventListener('input', () => {
+        audioState.seeking = true;
+        if (audioEl.duration && isFinite(audioEl.duration)) {
+          audioEl.currentTime = (Number(fSeek.value) / 100) * audioEl.duration;
+        }
+      });
+      fSeek.addEventListener('change', () => {
+        audioState.seeking = false;
+      });
+    }
+
+    syncAllAudioUIs();
+  }
+
+  function openFocusMode(slotId, ctx) {
+    focusState.isOpen = true;
+    focusState.slotId = slotId;
+    focusState.ctx = ctx;
+    focusState.visualIndex = 0;
+    focusState.confirmDiscard = false;
+    focusState.showLibrarySongs = false;
+
+    const overlay = ensureFocusOverlay();
+    overlay.classList.add('open');
+    document.body.style.overflow = 'hidden';
+
+    // Try browser fullscreen gracefully (overlay already fills viewport even if declined)
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch (_) {}
+
+    requestWakeLock();
+    renderFocusOverlay();
+    startFocusTick();
+    syncAllAudioUIs();
+  }
+
+  function closeFocusMode() {
+    pauseFocusVideos();
+    focusState.isOpen = false;
+    if (focusState.tickHandle) {
+      clearInterval(focusState.tickHandle);
+      focusState.tickHandle = null;
+    }
+    if (focusState.overlayEl) {
+      focusState.overlayEl.classList.remove('open');
+      focusState.overlayEl.innerHTML = '';
+    }
+    document.body.style.overflow = '';
+    releaseWakeLock();
+
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    } catch (_) {}
+
+    syncAllAudioUIs();
+  }
+
+  /* ============================================================
+     4. MEDIA LIBRARY & SLOT ATTACHMENT VIEWS
+     ============================================================ */
   const state = {
     items: [],
     attachments: [],
@@ -264,10 +1494,26 @@
     if (item.type === 'video') {
       return `<video class="media-preview-video" src="${url}" controls playsinline preload="metadata"></video>`;
     }
-    return `<audio class="media-preview-audio" src="${url}" controls preload="metadata"></audio>`;
+
+    // Songs use our persistent background audio engine so switching tabs never stops playback
+    const isCurrent = Boolean(audioState.currentItem && audioState.currentItem.id === item.id);
+    const isPlaying = isCurrent && audioState.isPlaying;
+    return `
+      <div class="song-play-row ${isCurrent ? 'is-active' : ''}" data-song-row-id="${item.id}">
+        <span class="song-play-status" data-song-status>
+          ${
+            isCurrent
+              ? (isPlaying ? 'Playing in background • keeps playing across tabs' : 'Paused in player')
+              : 'Tap Play (keeps playing if you switch tabs)'
+          }
+        </span>
+        <button type="button" class="btn btn-primary" style="padding:7px 14px;font-size:0.82rem;" data-play-song="${item.id}">
+          ${isPlaying ? '⏸ Pause' : '▶ Play'}
+        </button>
+      </div>
+    `;
   }
 
-  /* ---------- Library Tab Views ---------- */
   function renderAddForm(ctx) {
     const fileInfo = state.pendingFile
       ? `<div class="badge-ok" style="margin-top:8px;">Selected: ${ctx.escapeHtml(state.pendingFile.name)} (${formatBytes(state.pendingFile.size)})</div>`
@@ -353,7 +1599,7 @@
         ? `<section class="card empty-state">
              <div class="empty-icon">🎵</div>
              <div class="empty-title">${state.items.length === 0 ? 'Your local media library is empty' : 'No files in this category yet'}</div>
-             <p class="muted">Save your own exercise photos, workout videos, or songs here. You can play them directly or attach them to any daily slot.</p>
+             <p class="muted">Save your own exercise photos, workout videos, or songs here. Songs keep playing smoothly even when you switch tabs.</p>
              <div class="btn-row" style="justify-content:center;">
                <button type="button" id="btn-media-empty-add" class="btn btn-primary">+ Add Media File</button>
              </div>
@@ -414,7 +1660,6 @@
     `;
   }
 
-  /* ---------- Slot Detail Attachments Widget ---------- */
   function renderSlotWidget(slot, ctx) {
     injectStyles();
     const links = state.attachments.filter((a) => a.slotId === slot.id);
@@ -463,7 +1708,7 @@
 
     const attachedHtml =
       attachedItems.length === 0
-        ? `<p class="muted" style="font-size:0.86rem;">No photos, videos, or songs attached yet. Attach exercise guides or music so they open right here.</p>`
+        ? `<p class="muted" style="font-size:0.86rem;">No photos, videos, or songs attached yet. Attach exercise guides or music so they open here and inside Focus Mode.</p>`
         : attachedItems
             .map(({ link, media }) => {
               const meta = typeMeta(media.type);
@@ -497,12 +1742,14 @@
     `;
   }
 
-  /* ---------- Public Module Interface ---------- */
+  /* ---------- Public Module Interfaces ---------- */
   window.JonathanModules.media = {
     async load(ctx) {
       injectStyles();
+      ensureAudioDock();
       state.items = await ctx.db.getAll(ctx.STORES.MEDIA_LIBRARY);
       state.attachments = await ctx.db.getAll(ctx.STORES.SLOT_ATTACHMENTS);
+      syncAllAudioUIs();
     },
 
     renderLibrary(ctx) {
@@ -613,6 +1860,15 @@
         });
       });
 
+      // Persistent Song Play Buttons (queue = all library songs)
+      const allSongs = state.items.filter((m) => m.type === 'song');
+      container.querySelectorAll('[data-play-song]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const song = allSongs.find((s) => s.id === btn.dataset.playSong);
+          if (song) JonathanAudio.playSong(song, allSongs);
+        });
+      });
+
       container.querySelectorAll('[data-media-del]').forEach((btn) => {
         btn.addEventListener('click', () => {
           state.confirmDeleteId = btn.dataset.mediaDel;
@@ -623,6 +1879,7 @@
       container.querySelectorAll('[data-media-confirm-del]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = btn.dataset.mediaConfirmDel;
+          JonathanAudio.stopIfPlaying(id);
           await ctx.db.delete(ctx.STORES.MEDIA_LIBRARY, id);
           revokeMediaUrl(id);
           const links = await ctx.db.getByIndex(ctx.STORES.SLOT_ATTACHMENTS, 'by_media', id);
@@ -667,6 +1924,15 @@
         });
       }
 
+      // Persistent Song Play Buttons inside Slot Detail (queue = songs attached to this slot)
+      const slotSongs = getAttachedMediaForSlot(slot.id).filter((m) => m.type === 'song');
+      container.querySelectorAll('[data-play-song]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const song = slotSongs.find((s) => s.id === btn.dataset.playSong);
+          if (song) JonathanAudio.playSong(song, slotSongs);
+        });
+      });
+
       container.querySelectorAll('[data-slot-attach-media]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const mediaId = btn.dataset.slotAttachMedia;
@@ -691,6 +1957,14 @@
           ctx.showToast('Removed from slot.');
         });
       });
+    },
+
+    openFocusMode(slotId, ctx) {
+      openFocusMode(slotId, ctx);
+    },
+
+    closeFocusMode() {
+      closeFocusMode();
     }
   };
 })();

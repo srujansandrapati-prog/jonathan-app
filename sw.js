@@ -3,7 +3,7 @@
    Strategy: Network-First with Offline Cache Fallback
    (Fresh updates whenever online, 100% offline launch when offline)
    ============================================================ */
-const CACHE_NAME = 'jonathan-shell-v2.3';
+const CACHE_NAME = 'jonathan-shell-v2.4';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -13,7 +13,7 @@ const CORE_ASSETS = [
   './timer.js?v=1.4',
   './media.js?v=2.3',
   './word.js?v=2.0',
-  './voice.js?v=2.2',
+  './voice.js?v=2.4',
   './routine.js?v=2.3',
   './tools.js?v=2.3'
 ];

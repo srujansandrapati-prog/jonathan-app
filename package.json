@@ -1,14 +1,18 @@
 {
-  "name": "jonathan-app",
-  "version": "0.1.0",
+  "name": "jonathan-daily-companion",
+  "version": "3.0.0",
+  "description": "Jonathan \u2014 Offline Bilingual Christian Daily Companion",
   "private": true,
-  "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "prepare-web": "node -e \"const fs=require('fs'),path=require('path');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('www',{recursive:true});const skip=new Set(['package.json','package-lock.json','capacitor.config.json','jonathan-brain.test.mjs']);for(const f of fs.readdirSync('.')){if(skip.has(f)||f.startsWith('.')||f==='node_modules'||f==='android'||f==='www')continue;const st=fs.statSync(f);if(st.isFile()&&/\\.(html|js|json|png|jpg|jpeg|webp|svg|css|ico)$/i.test(f)){fs.copyFileSync(f,path.join('www',f));}else if(st.isDirectory()&&f==='data'){fs.cpSync('data',path.join('www','data'),{recursive:true});}}console.log('Prepared www/ with',fs.readdirSync('www').length,'items');\""
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/local-notifications": "^8.0.0",
+    "@capacitor-community/text-to-speech": "^8.0.2"
   },
   "devDependencies": {
-    "vite": "^6.0.0"
+    "@capacitor/cli": "^8.0.0"
   }
 }

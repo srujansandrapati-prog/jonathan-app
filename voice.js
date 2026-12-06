@@ -1,5 +1,5 @@
 /* ============================================================
-   JONATHAN — v2.6 BILINGUAL (ENGLISH & తెలుగు) SMART VOICE BRAIN:
+   JONATHAN — v2.7 BILINGUAL VOICE BRAIN + TELUGU TTS FIX + CONVERSATIONAL AI:
    1) DUAL-LANGUAGE SUPPORT (English & తెలుగు) WITH SEPARATE
       CONTENT LANGUAGE & APP MENU LANGUAGE CHOICES
    2) TWO SMOOTH VOICE PERSONAS (Manly Divine & Female Lovely)
@@ -581,8 +581,8 @@
     const hasLangVoice = voices.some((v) => isVoiceForLang(v, langCode));
     const v = pickVoiceForPersona(personaId, preferredURI, langCode);
     const pDef = VOICE_PERSONAS[personaId] || VOICE_PERSONAS.manly_divine;
-    if (langCode === 'te' && !hasLangVoice) {
-      return 'Telugu voice uses device te-IN TTS (if silent, install Telugu in Android Settings → Text-to-speech).';
+    if (langCode === 'te' && (!hasLangVoice || nativeTeluguBlocked)) {
+      return '✨ Phonetic Telugu voice active (works right away!). For native Telugu accent: Android Settings → Text-to-speech → Install Telugu.';
     }
     if (!v) return `${pDef.title} (using device default tone)`;
     return `Matched voice: ${v.name} (${v.lang || langCode})`;
@@ -671,35 +671,66 @@
     return chunks;
   }
 
+  let speakDelayTimer = null;
+  let speakWatchdogTimer = null;
+  let activeUtteranceRef = null;
+  let nativeTeluguBlocked = false;
+
+  function hasNativeTeluguVoice() {
+    const voices = loadVoicesList();
+    return voices.some((v) => isVoiceForLang(v, 'te'));
+  }
+
+  function toPhoneticTelugu(rawText, explicitPhonetic) {
+    if (explicitPhonetic && String(explicitPhonetic).trim()) {
+      return String(explicitPhonetic).trim();
+    }
+    if (window.JonathanChat?.teluguToPhonetic) {
+      return window.JonathanChat.teluguToPhonetic(rawText);
+    }
+    return String(rawText || '');
+  }
+
   function stopSpeaking() {
     speakSessionToken += 1;
     isCurrentlySpeaking = false;
+    activeUtteranceRef = null;
+    if (speakDelayTimer) {
+      clearTimeout(speakDelayTimer);
+      speakDelayTimer = null;
+    }
+    if (speakWatchdogTimer) {
+      clearTimeout(speakWatchdogTimer);
+      speakWatchdogTimer = null;
+    }
     try {
       if (window.Capacitor?.Plugins?.TextToSpeech?.stop) {
         window.Capacitor.Plugins.TextToSpeech.stop().catch(() => {});
       }
     } catch (_) {}
     try {
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      if ('speechSynthesis' in window) {
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
+      }
     } catch (_) {}
     syncTalkControlsUI();
   }
 
   function speakWarm(text, opts = {}) {
+    const hadPriorSpeech =
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+
     stopSpeaking();
     const myToken = speakSessionToken;
-    const chunks = splitForSpeech(text);
-    if (!chunks.length) {
-      if (typeof opts.onEnd === 'function') opts.onEnd();
-      return;
-    }
 
     // Automatically infer Telugu vs English if not explicitly passed
     const detectedTe = opts.lang
       ? /^te/i.test(opts.lang)
       : hasTeluguScript(text) || isTeluguContent();
-    const langCode = detectedTe ? 'te' : 'en';
-    const bcpLang = opts.lang || (detectedTe ? 'te-IN' : 'en-IN');
 
     const personaId = opts.voicePersona || profile.voicePersona || 'manly_divine';
     const pDef = VOICE_PERSONAS[personaId] || VOICE_PERSONAS.manly_divine;
@@ -707,13 +738,19 @@
     const pitch = Number(opts.pitch ?? profile.pitch ?? pDef.pitch) || pDef.pitch;
     const voiceURI = opts.voiceURI !== undefined ? opts.voiceURI : profile.voiceURI;
 
+    // Native Capacitor TextToSpeech path (Phase 3 Android)
     if (window.Capacitor?.Plugins?.TextToSpeech?.speak) {
+      const nativeChunks = splitForSpeech(text);
+      if (!nativeChunks.length) {
+        if (typeof opts.onEnd === 'function') opts.onEnd();
+        return;
+      }
       isCurrentlySpeaking = true;
       syncTalkControlsUI();
       if (typeof opts.onStart === 'function') opts.onStart();
       window.Capacitor.Plugins.TextToSpeech.speak({
-        text: chunks.join(' '),
-        lang: bcpLang,
+        text: nativeChunks.join(' '),
+        lang: opts.lang || (detectedTe ? 'te-IN' : 'en-IN'),
         rate,
         pitch
       })
@@ -741,51 +778,125 @@
       return;
     }
 
-    const chosenVoice = pickVoiceForPersona(personaId, voiceURI, langCode);
+    // Decide whether to speak Native Telugu (te-IN) or automatic Phonetic Telugu via en-IN
+    const nativeTeAvailable = hasNativeTeluguVoice() && !nativeTeluguBlocked && !opts.forcePhonetic;
+    const usePhoneticFallback = detectedTe && !nativeTeAvailable;
+
+    const effectiveLangCode = usePhoneticFallback ? 'en' : (detectedTe ? 'te' : 'en');
+    const effectiveBcpLang = usePhoneticFallback ? 'en-IN' : (opts.lang || (detectedTe ? 'te-IN' : 'en-IN'));
+    const effectiveText = usePhoneticFallback ? toPhoneticTelugu(text, opts.phoneticTe) : text;
+
+    const chunks = splitForSpeech(effectiveText);
+    if (!chunks.length) {
+      if (typeof opts.onEnd === 'function') opts.onEnd();
+      return;
+    }
+
+    const chosenVoice = pickVoiceForPersona(personaId, voiceURI, effectiveLangCode);
     isCurrentlySpeaking = true;
     syncTalkControlsUI();
     if (typeof opts.onStart === 'function') opts.onStart();
 
     let idx = 0;
+
+    function triggerPhoneticFallback() {
+      if (myToken !== speakSessionToken) return;
+      nativeTeluguBlocked = true;
+      speakWarm(text, { ...opts, forcePhonetic: true });
+    }
+
     function speakNextChunk() {
       if (myToken !== speakSessionToken) return;
       if (idx >= chunks.length) {
         isCurrentlySpeaking = false;
+        activeUtteranceRef = null;
         syncTalkControlsUI();
         if (typeof opts.onEnd === 'function') opts.onEnd();
         return;
       }
 
       try {
-        const utter = new SpeechSynthesisUtterance(chunks[idx]);
-        if (chosenVoice && isVoiceForLang(chosenVoice, langCode)) {
-          utter.voice = chosenVoice;
-          utter.lang = chosenVoice.lang || bcpLang;
-        } else {
-          utter.lang = bcpLang;
+        if (window.speechSynthesis.paused) {
+          try { window.speechSynthesis.resume(); } catch (_) {}
         }
-        utter.rate = rate;
+
+        const utter = new SpeechSynthesisUtterance(chunks[idx]);
+        activeUtteranceRef = utter; // Prevent Chrome GC from silently killing utterance
+
+        if (chosenVoice && isVoiceForLang(chosenVoice, effectiveLangCode)) {
+          utter.voice = chosenVoice;
+          utter.lang = chosenVoice.lang || effectiveBcpLang;
+        } else {
+          utter.lang = effectiveBcpLang;
+        }
+        utter.rate = usePhoneticFallback ? Math.min(rate, 0.88) : rate;
         utter.pitch = pitch;
+
+        let started = false;
+        if (speakWatchdogTimer) clearTimeout(speakWatchdogTimer);
+
+        // Watchdog: if Android silently ignores a native Telugu utterance, auto-switch to Phonetic Telugu
+        if (detectedTe && !usePhoneticFallback && idx === 0) {
+          speakWatchdogTimer = setTimeout(() => {
+            if (myToken !== speakSessionToken || started) return;
+            if (!window.speechSynthesis.speaking) {
+              triggerPhoneticFallback();
+            }
+          }, 1500);
+        }
+
+        utter.onstart = () => {
+          started = true;
+          if (speakWatchdogTimer) {
+            clearTimeout(speakWatchdogTimer);
+            speakWatchdogTimer = null;
+          }
+        };
+
         utter.onend = () => {
+          if (speakWatchdogTimer) {
+            clearTimeout(speakWatchdogTimer);
+            speakWatchdogTimer = null;
+          }
           if (myToken !== speakSessionToken) return;
           idx += 1;
           speakNextChunk();
         };
+
         utter.onerror = () => {
+          if (speakWatchdogTimer) {
+            clearTimeout(speakWatchdogTimer);
+            speakWatchdogTimer = null;
+          }
           if (myToken !== speakSessionToken) return;
+          if (detectedTe && !usePhoneticFallback) {
+            triggerPhoneticFallback();
+            return;
+          }
           isCurrentlySpeaking = false;
+          activeUtteranceRef = null;
           syncTalkControlsUI();
           if (typeof opts.onError === 'function') opts.onError();
         };
+
         window.speechSynthesis.speak(utter);
       } catch (_) {
         isCurrentlySpeaking = false;
+        activeUtteranceRef = null;
         syncTalkControlsUI();
         if (typeof opts.onError === 'function') opts.onError();
       }
     }
 
-    speakNextChunk();
+    // Android Chrome fix: wait briefly after cancel() so the next speak() is never dropped silently
+    if (hadPriorSpeech) {
+      speakDelayTimer = setTimeout(() => {
+        speakDelayTimer = null;
+        speakNextChunk();
+      }, 85);
+    } else {
+      speakNextChunk();
+    }
   }
 
   /* ============================================================
@@ -1844,18 +1955,20 @@
       } else {
         chips = te
           ? [
-              { label: '⚡ బోర్ కొడుతోంది', text: 'బోర్ కొడుతోంది', cls: 'highlight' },
+              { label: '💬 ఎలా ఉన్నావ్?', text: 'ఎలా ఉన్నావ్?', cls: 'highlight' },
+              { label: '⚡ బోర్ కొడుతోంది', text: 'బోర్ కొడుతోంది', cls: '' },
+              { label: '🙏 చిన్న ప్రార్థన', text: 'చిన్న ప్రార్థన చెప్పు', cls: '' },
+              { label: '😄 జోక్ చెప్పు', text: 'జోక్ చెప్పు', cls: '' },
               { label: '😴 బద్ధకంగా ఉంది', text: 'బద్ధకంగా ఉంది', cls: '' },
-              { label: '🌊 ఆందోళనగా ఉంది', text: 'ఆందోళనగా ఉంది', cls: '' },
-              { label: '📅 తర్వాత ఏముంది?', text: 'తర్వాత ఏముంది', cls: '' },
-              { label: '➕ స్టడీ స్లాట్ 7-9 AM', text: 'Create a slot for Study from 7 AM to 9 AM with timer', cls: '' }
+              { label: '📅 తర్వాత ఏముంది?', text: 'తర్వాత ఏముంది', cls: '' }
             ]
           : [
-              { label: '😴 Feeling lazy', text: 'I am feeling lazy today', cls: 'highlight' },
-              { label: '🌊 Feeling anxious', text: 'I feel anxious', cls: '' },
+              { label: '💬 How are you?', text: 'How are you?', cls: 'highlight' },
+              { label: '🙏 Short prayer', text: 'Pray for me', cls: '' },
+              { label: '😄 Tell a joke', text: 'Tell me a joke', cls: '' },
+              { label: '😴 Feeling lazy', text: 'I am feeling lazy today', cls: '' },
               { label: "⚡ I'm bored", text: "I'm bored", cls: '' },
-              { label: '➕ Create Study 7-9 AM', text: 'Create a slot for Study from 7 AM to 9 AM with timer', cls: '' },
-              { label: '🙏 Add prayer', text: 'Add prayer for focus and peace in my exams', cls: '' }
+              { label: '📊 My progress', text: 'How am I doing today?', cls: '' }
             ];
       }
 
@@ -2042,6 +2155,7 @@
     appendTalkMessage('jonathan', displayText, opts.card || {});
     speakWarm(spokenText || displayText, {
       lang: opts.lang,
+      phoneticTe: opts.phoneticTe,
       onEnd: () => {
         if (opts.autoListenAfter && talkState.isOpen && getSpeechRecognitionCtor()) {
           setTimeout(() => {
@@ -2435,7 +2549,7 @@
       !(/\bslot\b|స్లాట్/i.test(stripped)) &&
       !(/\b(?:at|from)\s+\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?/i.test(stripped)) &&
       (/\b(add|new|create|save|log|keep)\s+(?:a\s+|my\s+)?prayer(?:\s+request)?\b/i.test(stripped) ||
-        /^pray\s+for\s+.+/i.test(stripped) ||
+        (/^pray\s+for\s+.+/i.test(stripped) && !/^pray\s+for\s+(me|us)[.!?,\s]*$/i.test(stripped)) ||
         /(?:ప్రార్థన\s*(?:చేర్చు|పెట్టు|యాడ్)|ప్రార్థన\s+జాబితాలో)/i.test(stripped));
 
     if (looksLikePrayerAdd) {
@@ -2732,6 +2846,23 @@
     if (/\b(open|go\s+to|show)\s+(?:my\s+)?(?:today|home|schedule)\b/i.test(stripped)) { closeTalkSheet(false); ctx.switchTab('today'); return; }
 
     // ============================================================
+    // CONVERSATIONAL AI LAYER (chat.js — Multi-Turn Everyday Chat)
+    // ============================================================
+    if (window.JonathanChat?.respond) {
+      const chatRes = window.JonathanChat.respond(cleanBody, ctx, { name, replyInTe });
+      if (chatRes) {
+        talkState.pendingAction = null;
+        jonathanReply(chatRes.display, chatRes.spoken || chatRes.display, {
+          lang: bcp,
+          phoneticTe: chatRes.phoneticTe,
+          autoListenAfter: Boolean(chatRes.autoListenAfter),
+          card: chatRes.badge ? { badge: chatRes.badge } : {}
+        });
+        return;
+      }
+    }
+
+    // ============================================================
     // LAYER 1: INSTANT MINI-AI (ENGLISH + TELUGU + TENGLISH)
     // ============================================================
     const l1 = miniAiModel.classifyCandidates(candidates);
@@ -3024,6 +3155,11 @@
             <button type="submit" class="btn btn-primary" style="flex:1;">💾 Save Settings</button>
             <button type="button" id="btn-prof-test-voice" class="btn btn-soft">🔊 Test Voice</button>
           </div>
+          <div class="btn-row" style="margin-top:8px;">
+            <button type="button" id="btn-prof-check-telugu" class="btn btn-soft" style="width:100%;font-size:0.8rem;">
+              🩺 Test &amp; Check Telugu Voice
+            </button>
+          </div>
         </form>
       </section>
 
@@ -3159,6 +3295,33 @@
             lang: selectedContentLang === 'te' ? 'te-IN' : 'en-IN',
             voicePersona: selectedPersona,
             voiceURI: voiceEl ? voiceEl.value : '',
+            rate: Number(rateEl?.value) || VOICE_PERSONAS[selectedPersona].rate,
+            pitch: Number(pitchEl?.value) || VOICE_PERSONAS[selectedPersona].pitch
+          });
+        });
+      }
+
+      const checkTeBtn = form.querySelector('#btn-prof-check-telugu');
+      if (checkTeBtn) {
+        checkTeBtn.addEventListener('click', () => {
+          nativeTeluguBlocked = false;
+          const nativeOk = hasNativeTeluguVoice();
+          const uName = (nameEl?.value || profile.name || 'మిత్రమా').trim();
+          const sampleTe = `శుభోదయం ${uName}. దేవుడు నిన్ను ఎంతో ప్రేమిస్తున్నాడు.`;
+          const samplePhonetic = `Shubhodayam ${uName}. Devudu ninnu entho premistunnaadu.`;
+          ctx.showToast(
+            nativeOk
+              ? '✅ Native Telugu voice found! Playing sample...'
+              : '✨ Using Phonetic Telugu voice (install Google Telugu TTS for native accent).'
+          );
+          if (hintEl) {
+            hintEl.textContent = describeMatchedVoice(selectedPersona, '', 'te');
+          }
+          speakWarm(sampleTe, {
+            lang: 'te-IN',
+            phoneticTe: samplePhonetic,
+            voicePersona: selectedPersona,
+            voiceURI: '',
             rate: Number(rateEl?.value) || VOICE_PERSONAS[selectedPersona].rate,
             pitch: Number(pitchEl?.value) || VOICE_PERSONAS[selectedPersona].pitch
           });

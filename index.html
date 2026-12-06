@@ -603,6 +603,121 @@
       .main-content { padding: 24px 28px 40px; }
       .toast { bottom: 24px; }
     }
+
+    /* Smart Brain v3.0 Modal & Quick-Reply Chips */
+    .brain-fab-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--primary);
+      font-size: 1.05rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #bfdbfe;
+    }
+
+    .brain-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1400;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .brain-modal-backdrop.open {
+      display: flex;
+    }
+
+    .brain-modal-sheet {
+      width: 100%;
+      max-width: 520px;
+      max-height: 82vh;
+      background: var(--surface);
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 44px rgba(15, 23, 42, 0.28);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .brain-modal-head {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      color: #ffffff;
+    }
+
+    .brain-chat-log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--bg);
+      min-height: 220px;
+    }
+
+    .brain-bubble {
+      max-width: 88%;
+      padding: 10px 13px;
+      border-radius: 14px;
+      font-size: 0.9rem;
+      line-height: 1.48;
+      white-space: pre-wrap;
+    }
+
+    .brain-bubble.user {
+      align-self: flex-end;
+      background: var(--accent);
+      color: #ffffff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .brain-bubble.bot {
+      align-self: flex-start;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    .brain-quick-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 14px 4px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+    }
+
+    .brain-quick-chip {
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .brain-input-row {
+      display: flex;
+      gap: 8px;
+      padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+    }
   </style>
 </head>
 <body>
@@ -620,6 +735,7 @@
   <script src="./routine.js?v=2.6"></script>
   <script src="./tools.js?v=2.8"></script>
   <script src="./alarms.js?v=2.9"></script>
+  <script type="module" src="./brain-bridge.js?v=3.0"></script>
 
   <script>
     /* ============================================================
@@ -639,7 +755,7 @@
     /* ============================================================
        1. PLATFORM & LOCAL DATABASE LAYER (7 TABLES - READY FOR SQLITE)
        ============================================================ */
-    const APP_VERSION = 'v2.9';
+    const APP_VERSION = 'v3.0';
     const NAV_STATE_KEY = 'jonathan_nav_state_v1';
     const DB_NAME = 'jonathan_local_db';
     const DB_VERSION = 1;
@@ -1403,11 +1519,35 @@
         ? window.JonathanModules.contentSync.renderSyncCard(ctx)
         : '';
 
+      const nStat = window.JonathanBrainBridge?.getNeuralStatus
+        ? window.JonathanBrainBridge.getNeuralStatus()
+        : { state: 'idle', progress: 0, message: 'Ready (Lexical Layer 1 active)' };
+      const neuralCardHtml = `
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">🧠 Smart Brain &amp; Neural Search (v3.0)</h2>
+            <span class="badge-ok">${nStat.ready ? 'Neural Ready' : nStat.state === 'loading' ? `${nStat.progress}%` : 'Lexical Ready'}</span>
+          </div>
+          <p class="muted" style="font-size:0.84rem;margin-bottom:10px;">
+            Layer 1 (instant offline NLU + Telugu support) is always active. Optionally enable Layer 2 (<strong>all-MiniLM-L6-v2</strong>, ~23 MB cached once) for paraphrase understanding and semantic verse/story search.
+          </p>
+          <div class="muted" style="font-size:0.78rem;margin-bottom:10px;">
+            Status: <strong>${escapeHtml(nStat.message || 'Ready')}</strong>
+          </div>
+          <div class="btn-row" style="margin-top:0;">
+            <button type="button" id="btn-open-brain-from-sys" class="btn btn-primary" style="flex:1;">💬 Open Smart Chat</button>
+            <button type="button" id="btn-start-neural-v3" class="btn btn-soft">${nStat.ready ? '✅ Re-Index Library' : '⚡ Load Neural Engine'}</button>
+            <button type="button" id="btn-clear-neural-v3" class="btn btn-danger">🗑️ Clear</button>
+          </div>
+        </section>
+      `;
+
       return (
         subNav +
         profileCardHtml +
         notifCardHtml +
         syncCardHtml +
+        neuralCardHtml +
         `
           <section class="card">
             <div class="card-header">
@@ -1542,6 +1682,9 @@
         }
         // Recount after module seeding (e.g., bundled verses & stories)
         appState.counts = await db.getCounts();
+        if (window.JonathanBrainBridge?.refreshSemanticIndex) {
+          window.JonathanBrainBridge.refreshSemanticIndex(getModuleContext());
+        }
         appState.dbReady = true;
         appState.dbError = null;
       } catch (err) {
@@ -1813,7 +1956,10 @@
                 <div class="brand-sub">${uiText('brand_sub', 'Daily Companion')}</div>
               </div>
             </div>
-            <span class="platform-pill">${platformLabel}</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" id="btn-open-smart-brain" class="brain-fab-btn" title="Smart Brain Chat (v3.0)" aria-label="Smart Brain Chat">🧠</button>
+              <span class="platform-pill">${platformLabel}</span>
+            </div>
           </header>
 
           ${liveBannerHtml}
@@ -1830,6 +1976,11 @@
       app.querySelectorAll('[data-tab]').forEach((btn) => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
       });
+
+      const brainBtn = document.getElementById('btn-open-smart-brain');
+      if (brainBtn) {
+        brainBtn.addEventListener('click', openSmartBrainModal);
+      }
 
       const toggleBtn = document.getElementById('sidebar-toggle');
       if (toggleBtn) {
@@ -1920,6 +2071,29 @@
           if (window.JonathanModules?.contentSync) {
             window.JonathanModules.contentSync.bindSyncCard(mainEl, ctx);
           }
+          mainEl.querySelector('#btn-open-brain-from-sys')?.addEventListener('click', openSmartBrainModal);
+          mainEl.querySelector('#btn-start-neural-v3')?.addEventListener('click', () => {
+            if (!window.JonathanBrainBridge) { showToast('Brain module still loading...'); return; }
+            const st = window.JonathanBrainBridge.getNeuralStatus();
+            if (st.ready) {
+              window.JonathanBrainBridge.refreshSemanticIndex(ctx);
+              showToast('Semantic verse & story index refreshed!');
+            } else {
+              window.JonathanBrainBridge.onNeuralStatus(() => {
+                if (appState.activeTab === 'more' && appState.moreSubView === 'system') render();
+              });
+              window.JonathanBrainBridge.startNeural(ctx);
+              showToast('Loading neural engine (~23 MB, cached once)...');
+              render();
+            }
+          });
+          mainEl.querySelector('#btn-clear-neural-v3')?.addEventListener('click', () => {
+            if (window.JonathanBrainBridge?.clearNeural) {
+              window.JonathanBrainBridge.clearNeural();
+              showToast('Neural cache cleared.');
+              render();
+            }
+          });
           if (window.JonathanModules?.tools) {
             window.JonathanModules.tools.bindSystemTools(mainEl, ctx);
           }
@@ -1937,6 +2111,115 @@
           }
         }
       }
+    }
+
+
+    /* ============================================================
+       4. SMART BRAIN v3.0 CHAT SHEET (WITH QUICK-REPLY CHIPS)
+       ============================================================ */
+    const brainChatState = {
+      isOpen: false,
+      messages: [
+        { role: 'bot', text: 'Hi! I am Jonathan Brain v3.0. Try “wake me at 6”, “remind me to study at 4 pm”, “I feel worried”, or “tell me a joke”.' }
+      ],
+      quickReplies: ['What can you do?', 'Give me a verse', 'Tell me a story', 'Tell me a joke']
+    };
+
+    function renderBrainModal() {
+      let backdrop = document.getElementById('jonathan-brain-modal');
+      if (!backdrop) {
+        backdrop = document.createElement('div');
+        backdrop.id = 'jonathan-brain-modal';
+        backdrop.className = 'brain-modal-backdrop';
+        document.body.appendChild(backdrop);
+      }
+      if (!brainChatState.isOpen) {
+        backdrop.classList.remove('open');
+        return;
+      }
+      backdrop.classList.add('open');
+      const bubbles = brainChatState.messages
+        .map((m) => `<div class="brain-bubble ${m.role === 'user' ? 'user' : 'bot'}">${escapeHtml(m.text)}</div>`)
+        .join('');
+      const chips = (brainChatState.quickReplies || [])
+        .map((q) => `<button type="button" class="brain-quick-chip" data-brain-quick="${escapeHtml(q)}">${escapeHtml(q)}</button>`)
+        .join('');
+
+      backdrop.innerHTML = `
+        <div class="brain-modal-sheet" role="dialog" aria-label="Jonathan Smart Brain">
+          <div class="brain-modal-head">
+            <div>
+              <div style="font-weight:700;font-size:1rem;">🧠 Jonathan Smart Brain</div>
+              <div style="font-size:0.75rem;opacity:0.9;">Alarms • Schedule • Diary • Verses • Stories • Jokes</div>
+            </div>
+            <button type="button" id="btn-close-brain-modal" style="color:#fff;font-size:1.1rem;padding:4px 8px;">✕</button>
+          </div>
+          <div id="brain-chat-log" class="brain-chat-log">${bubbles}</div>
+          ${chips ? `<div class="brain-quick-row">${chips}</div>` : ''}
+          <form id="brain-chat-form" class="brain-input-row" autocomplete="off">
+            <input id="brain-chat-input" class="form-input" type="text" placeholder="Ask Jonathan anything..." style="flex:1;" />
+            <button type="submit" class="btn btn-primary">Send</button>
+          </form>
+        </div>
+      `;
+
+      const logEl = backdrop.querySelector('#brain-chat-log');
+      if (logEl) logEl.scrollTop = logEl.scrollHeight;
+
+      const sendText = async (text) => {
+        const clean = String(text || '').trim();
+        if (!clean) return;
+        brainChatState.messages.push({ role: 'user', text: clean });
+        brainChatState.quickReplies = [];
+        renderBrainModal();
+
+        let res = null;
+        if (window.JonathanBrainBridge?.say) {
+          res = await window.JonathanBrainBridge.say(clean, getModuleContext());
+        } else {
+          res = { reply: 'Smart Brain module is still loading — please try again in a second.', quickReplies: [] };
+        }
+        const replyText = (res && res.reply) || "I didn't catch that — could you say it another way?";
+        brainChatState.messages.push({ role: 'bot', text: replyText });
+        brainChatState.quickReplies = Array.isArray(res?.quickReplies) ? res.quickReplies : [];
+        renderBrainModal();
+
+        const voiceOn = localStorage.getItem('jonathan_voice_reply_enabled_v1') !== '0';
+        if (voiceOn && window.JonathanModules?.voice?.speakWarm) {
+          window.JonathanModules.voice.speakWarm(replyText);
+        }
+      };
+
+      backdrop.querySelector('#btn-close-brain-modal')?.addEventListener('click', () => {
+        brainChatState.isOpen = false;
+        renderBrainModal();
+      });
+
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) {
+          brainChatState.isOpen = false;
+          renderBrainModal();
+        }
+      });
+
+      backdrop.querySelectorAll('[data-brain-quick]').forEach((btn) => {
+        btn.addEventListener('click', () => sendText(btn.dataset.brainQuick));
+      });
+
+      const form = backdrop.querySelector('#brain-chat-form');
+      if (form) {
+        const inp = backdrop.querySelector('#brain-chat-input');
+        if (inp) setTimeout(() => inp.focus(), 40);
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          sendText(inp?.value || '');
+        });
+      }
+    }
+
+    function openSmartBrainModal() {
+      brainChatState.isOpen = true;
+      renderBrainModal();
     }
 
     // PWA Install Prompt & Offline Service Worker Registration

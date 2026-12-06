@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version_label:
-        description: 'APK Version Label (e.g., v3.0)'
+        description: 'APK Version Label (e.g., v3.1)'
         required: false
-        default: 'v3.0'
+        default: 'v3.1'
 
 jobs:
   build-apk:
@@ -27,10 +27,10 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install Capacitor & Plugins
+      - name: Install Capacitor & Native Voice/Notification Plugins
         run: npm install
 
-      - name: Prepare web assets into www/
+      - name: Prepare app assets into www/
         run: npm run prepare-web
 
       - name: Add Android platform & sync plugins
@@ -40,7 +40,7 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Add Android permissions (Notifications, Alarms, Mic, Vibration)
+      - name: Add Android permissions & Android 11+ TTS/Speech queries
         run: |
           node -e '
             const fs = require("fs");
@@ -58,8 +58,19 @@ jobs:
                 xml = xml.replace("<application", `    <uses-permission android:name="${perm}" />\n\n    <application`);
               }
             }
+            const queriesBlock = `    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>\n`;
+            if (!xml.includes("android.intent.action.TTS_SERVICE")) {
+              xml = xml.replace("</manifest>", `${queriesBlock}</manifest>`);
+            }
             fs.writeFileSync(p, xml, "utf8");
-            console.log("Updated AndroidManifest.xml with permissions.");
+            console.log("Updated AndroidManifest.xml with permissions & TTS/Speech queries.");
           '
 
       - name: Build Debug APK
@@ -68,9 +79,9 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Rename & Upload APK Artifact
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Jonathan-${{ github.event.inputs.version_label || 'v3.0' }}-Android-APK
+          name: Jonathan-${{ github.event.inputs.version_label || 'v3.1' }}-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30

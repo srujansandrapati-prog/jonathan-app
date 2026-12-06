@@ -1,8 +1,8 @@
 /* ============================================================
-   JONATHAN — OFFLINE SERVICE WORKER (v2.7)
+   JONATHAN — OFFLINE SERVICE WORKER (v2.8)
    Strategy: Network-First with Offline Cache Fallback
    ============================================================ */
-const CACHE_NAME = 'jonathan-shell-v2.7';
+const CACHE_NAME = 'jonathan-shell-v2.8';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -17,7 +17,8 @@ const CORE_ASSETS = [
   './voice.js?v=2.7',
   './ai-worker.js?v=2.5',
   './routine.js?v=2.6',
-  './tools.js?v=2.7'
+  './tools.js?v=2.8',
+  './alarms.js?v=2.8'
 ];
 
 self.addEventListener('install', (event) => {

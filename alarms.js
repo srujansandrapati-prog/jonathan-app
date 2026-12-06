@@ -1,5 +1,5 @@
 /* ============================================================
-   JONATHAN — v2.8 STANDALONE ALARMS, SLOT NOTIFICATIONS &
+   JONATHAN — v2.9 STANDALONE ALARMS, SLOT NOTIFICATIONS & EXTERNAL CARE DB
    DAILY COMPANION CARE NOTIFICATIONS (60 EN + 60 తెలుగు PHRASES)
    - Standalone Alarms (independent of daily schedule slots)
    - Exact-time Alarm Challenge auto-trigger
@@ -505,10 +505,17 @@
     return Boolean(log[key]);
   }
 
-  /* Non-repeating shuffled 60-phrase queue per language */
+  function getActiveCarePool(langCode) {
+    const isTe = langCode === 'te';
+    const ext = window.JonathanContent?.getCarePhrases?.(isTe ? 'te' : 'en');
+    if (Array.isArray(ext) && ext.length > 0) return ext;
+    return isTe ? CARE_PHRASES_TE : CARE_PHRASES_EN;
+  }
+
+  /* Non-repeating shuffled phrase queue per language (auto-adapts to external data/care-phrases.json) */
   function pickNextCarePhrase(langCode) {
     const isTe = langCode === 'te';
-    const pool = isTe ? CARE_PHRASES_TE : CARE_PHRASES_EN;
+    const pool = getActiveCarePool(langCode);
     let queues = {};
     try {
       const raw = localStorage.getItem(PHRASE_QUEUE_KEY);
@@ -518,13 +525,15 @@
     }
 
     const qKey = isTe ? 'te' : 'en';
+    const lenKey = `${qKey}_len`;
     let q = Array.isArray(queues[qKey]) ? queues[qKey] : [];
-    if (q.length === 0) {
+    if (q.length === 0 || queues[lenKey] !== pool.length) {
       q = pool.map((_, i) => i);
       for (let i = q.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [q[i], q[j]] = [q[j], q[i]];
       }
+      queues[lenKey] = pool.length;
     }
     const nextIdx = q.shift();
     queues[qKey] = q;
@@ -1325,7 +1334,7 @@
           ${permBadge}
         </div>
         <p class="muted" style="font-size:0.84rem;margin-bottom:10px;">
-          Get notified automatically when each routine slot starts, plus warm morning, afternoon, evening, and night encouragement rotating through <strong>60 faith-filled phrases</strong> (English &amp; తెలుగు).
+          Get notified automatically when each routine slot starts, plus warm morning, afternoon, evening, and night encouragement rotating through <strong>${getActiveCarePool(window.JonathanLang?.isTeluguContent?.() ? 'te' : 'en').length} faith-filled phrases</strong> (loaded from <code>data/care-phrases.json</code> or built-in defaults).
         </p>
 
         ${
@@ -1349,7 +1358,7 @@
 
           <label class="toggle-item">
             <div>
-              <div class="toggle-title">💛 Daily Care Check-Ins (60 Phrases)</div>
+              <div class="toggle-title">💛 Daily Care Check-Ins (${getActiveCarePool(window.JonathanLang?.isTeluguContent?.() ? 'te' : 'en').length} Phrases)</div>
               <div class="toggle-desc">“How are you? God loves you / God is with you / God sees you…”</div>
             </div>
             <input type="checkbox" id="chk-care-enabled" ${prefs.careEnabled ? 'checked' : ''} />

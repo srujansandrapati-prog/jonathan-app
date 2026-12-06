@@ -955,7 +955,7 @@
         }
       }
 
-      ['jonathan_lang_v1', 'jonathan_alarm_ringtone_v1', 'jonathan_profile_v1', 'jonathan_nav_state_v1', 'jonathan_word_ui_v1', 'jonathan_word_subtab_v1', 'jonathan_slot_checks_v1', 'jonathan_prayers_v1', 'jonathan_daily_checkin_v1'].forEach((k) => {
+      ['jonathan_lang_v1', 'jonathan_alarms_v1', 'jonathan_notif_prefs_v1', 'jonathan_alarm_ringtone_v1', 'jonathan_profile_v1', 'jonathan_nav_state_v1', 'jonathan_word_ui_v1', 'jonathan_word_subtab_v1', 'jonathan_slot_checks_v1', 'jonathan_prayers_v1', 'jonathan_daily_checkin_v1'].forEach((k) => {
         try {
           const v = localStorage.getItem(k);
           if (v !== null) payload.preferences[k] = v;

@@ -1,8 +1,10 @@
 /* ============================================================
-   JONATHAN — OFFLINE SERVICE WORKER (v2.9)
-   Strategy: Network-First with Offline Cache Fallback
+   JONATHAN — OFFLINE SERVICE WORKER (v3.0)
+   Strategy: Network-First for App Shell + Cache-First for CDN
    ============================================================ */
-const CACHE_NAME = 'jonathan-shell-v2.9';
+const CACHE_NAME = 'jonathan-shell-v3.0';
+const CDN_CACHE_NAME = 'jonathan-cdn-v3.0';
+
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -16,10 +18,13 @@ const CORE_ASSETS = [
   './media.js?v=2.3',
   './word.js?v=2.6',
   './voice.js?v=2.7',
-  './ai-worker.js?v=2.5',
   './routine.js?v=2.6',
   './tools.js?v=2.8',
-  './alarms.js?v=2.9'
+  './alarms.js?v=2.9',
+  './jonathan-intents.js',
+  './jonathan-brain.js',
+  './brain-bridge.js?v=3.0',
+  './ai-worker.js?v=3.0'
 ];
 
 self.addEventListener('install', (event) => {
@@ -32,7 +37,11 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(
+        keys
+          .filter((k) => k !== CACHE_NAME && k !== CDN_CACHE_NAME)
+          .map((k) => caches.delete(k))
+      )
     )
   );
   self.clients.claim();
@@ -43,9 +52,27 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  // Cache-first for pinned Transformers.js CDN module so ai-worker.js works 100% offline
+  if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('@huggingface/transformers')) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CDN_CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
 
-  // Let data/*.json live-sync fetches bypass the shell cache (content-sync.js caches them in IndexedDB/localStorage)
+  // Let data/*.json live-sync fetches bypass the shell cache
   if (url.pathname.includes('/data/') && url.pathname.endsWith('.json')) {
     return;
   }

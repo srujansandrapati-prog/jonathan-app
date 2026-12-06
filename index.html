@@ -608,7 +608,7 @@
 <body>
   <div id="app"></div>
 
-  <!-- Core Language & Chat Engines + Feature Modules (v2.7) -->
+  <!-- Core Language & Chat Engines + Feature Modules (v2.8) -->
   <script src="./lang.js?v=2.6"></script>
   <script src="./chat.js?v=2.7"></script>
   <script src="./diary.js?v=1.3"></script>
@@ -617,7 +617,8 @@
   <script src="./word.js?v=2.6"></script>
   <script src="./voice.js?v=2.7"></script>
   <script src="./routine.js?v=2.6"></script>
-  <script src="./tools.js?v=2.7"></script>
+  <script src="./tools.js?v=2.8"></script>
+  <script src="./alarms.js?v=2.8"></script>
 
   <script>
     /* ============================================================
@@ -637,7 +638,7 @@
     /* ============================================================
        1. PLATFORM & LOCAL DATABASE LAYER (7 TABLES - READY FOR SQLITE)
        ============================================================ */
-    const APP_VERSION = 'v2.7';
+    const APP_VERSION = 'v2.8';
     const NAV_STATE_KEY = 'jonathan_nav_state_v1';
     const DB_NAME = 'jonathan_local_db';
     const DB_VERSION = 1;
@@ -874,6 +875,7 @@
 
     const appState = {
       activeTab: VALID_TAB_IDS.has(restoredNav.activeTab) ? restoredNav.activeTab : 'today',
+      todaySubView: restoredNav.todaySubView === 'alarms' ? 'alarms' : 'schedule',
       diarySubView: restoredNav.diarySubView === 'prayers' ? 'prayers' : 'book',
       moreSubView: restoredNav.moreSubView === 'system' ? 'system' : 'history',
       sidebarCollapsed: Boolean(restoredNav.sidebarCollapsed),
@@ -900,6 +902,7 @@
           NAV_STATE_KEY,
           JSON.stringify({
             activeTab: appState.activeTab,
+            todaySubView: appState.todaySubView,
             diarySubView: appState.diarySubView,
             moreSubView: appState.moreSubView,
             sidebarCollapsed: appState.sidebarCollapsed,
@@ -983,6 +986,17 @@
       render();
     }
 
+    function openAlarmsTab() {
+      if (window.JonathanModules?.word?.stopVoice) {
+        window.JonathanModules.word.stopVoice();
+      }
+      appState.activeTab = 'today';
+      appState.todaySubView = 'alarms';
+      todayState.mode = 'list';
+      persistNavState();
+      render();
+    }
+
     function getModuleContext() {
       return {
         db,
@@ -995,6 +1009,7 @@
         openTimerHistory,
         openPrayerList,
         openSystemSettings,
+        openAlarmsTab,
         slots: todayState.slots
       };
     }
@@ -1215,50 +1230,10 @@
           <div class="form-group">
             <label class="form-label">Attach Features to This Slot</label>
             <div class="toggle-list">
-              <label class="toggle-item">
-                <div>
-                  <div class="toggle-title">⏰ Morning Alarm Challenge</div>
-                  <div class="toggle-desc">Loud alarm that stops only after solving a challenge</div>
-                </div>
-                <input id="flag-alarm" type="checkbox" ${draft.flags.alarm ? 'checked' : ''} />
-              </label>
-
-              ${
-                draft.flags.alarm
-                  ? `<div class="sub-panel">
-                      <div class="time-grid">
-                        <div>
-                          <label class="form-label" for="alarm-challenge">Challenge Type</label>
-                          <select id="alarm-challenge" class="form-select">
-                            <option value="math" ${draft.alarmConfig.challenge === 'math' ? 'selected' : ''}>Math Problems</option>
-                            <option value="verse" ${draft.alarmConfig.challenge === 'verse' ? 'selected' : ''}>Type a Bible Verse</option>
-                            <option value="shake" ${draft.alarmConfig.challenge === 'shake' ? 'selected' : ''}>Shake Phone</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label class="form-label" for="alarm-difficulty">Difficulty</label>
-                          <select id="alarm-difficulty" class="form-select">
-                            <option value="easy" ${draft.alarmConfig.difficulty === 'easy' ? 'selected' : ''}>Easy</option>
-                            <option value="medium" ${draft.alarmConfig.difficulty === 'medium' ? 'selected' : ''}>Medium</option>
-                            <option value="hard" ${draft.alarmConfig.difficulty === 'hard' ? 'selected' : ''}>Hard</option>
-                          </select>
-                        </div>
-                      </div>
-                      <div style="margin-top:10px;">
-                        <label class="form-label" for="alarm-ringtone">🎵 Alarm Ringtone / Music</label>
-                        <select id="alarm-ringtone" class="form-select">
-                          <option value="" ${!draft.alarmConfig.ringtoneMediaId ? 'selected' : ''}>🔔 Use Default Alarm Ringtone / Warm Chime</option>
-                          ${(window.JonathanModules?.tools?.getAvailableRingtones ? window.JonathanModules.tools.getAvailableRingtones() : [])
-                            .map(
-                              (s) => `<option value="${escapeHtml(s.id)}" ${draft.alarmConfig.ringtoneMediaId === s.id ? 'selected' : ''}>🎵 ${escapeHtml(s.title)}</option>`
-                            )
-                            .join('')}
-                        </select>
-                        <div class="muted" style="font-size:0.74rem;margin-top:4px;">Upload songs in the Media tab or More → Alarm Preview to pick them here.</div>
-                      </div>
-                    </div>`
-                  : ''
-              }
+              <div class="sub-panel" style="font-size:0.8rem;color:var(--text-muted);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span>🔔 Jonathan notifies you automatically when this slot starts. Need a ringing wake-up alarm?</span>
+                <button type="button" id="btn-jump-standalone-alarms" class="preset-btn" style="white-space:nowrap;">⏰ Open Alarms</button>
+              </div>
 
               <label class="toggle-item">
                 <div>
@@ -1419,9 +1394,14 @@
         ? window.JonathanModules.voice.renderProfileCard(ctx)
         : '';
 
+      const notifCardHtml = window.JonathanModules?.alarms
+        ? window.JonathanModules.alarms.renderNotificationSettingsCard(ctx)
+        : '';
+
       return (
         subNav +
         profileCardHtml +
+        notifCardHtml +
         `
           <section class="card">
             <div class="card-header">
@@ -1457,10 +1437,26 @@
     function renderTabContent() {
       const ctx = getModuleContext();
       switch (appState.activeTab) {
-        case 'today':
+        case 'today': {
+          const alarmCount = window.JonathanModules?.alarms?.getActiveCount
+            ? window.JonathanModules.alarms.getActiveCount()
+            : 0;
+          const todayTopTabs = `
+            <div class="sub-tabs-bar">
+              <button type="button" class="sub-tab-btn ${appState.todaySubView === 'schedule' ? 'active' : ''}" data-today-top-sub="schedule">📅 Schedule</button>
+              <button type="button" class="sub-tab-btn ${appState.todaySubView === 'alarms' ? 'active' : ''}" data-today-top-sub="alarms">⏰ Alarms${alarmCount > 0 ? ` (${alarmCount})` : ''}</button>
+            </div>
+          `;
+          if (appState.todaySubView === 'alarms') {
+            const aBody = window.JonathanModules?.alarms
+              ? window.JonathanModules.alarms.renderAlarmsTab(ctx)
+              : `<section class="card"><p class="muted">Make sure <code>alarms.js</code> is saved next to <code>index.html</code>.</p></section>`;
+            return todayTopTabs + aBody;
+          }
           if (todayState.mode === 'form') return renderSlotForm();
           if (todayState.mode === 'detail') return renderSlotDetail();
-          return renderTodayList();
+          return todayTopTabs + renderTodayList();
+        }
 
         case 'diary': {
           const diaryTopTabs = `
@@ -1636,11 +1632,12 @@
         });
       });
 
-      const alarmCheck = container.querySelector('#flag-alarm');
-      if (alarmCheck) {
-        alarmCheck.addEventListener('change', () => {
-          syncDraftFromDom(container);
-          render();
+      const jumpAlarmsBtn = container.querySelector('#btn-jump-standalone-alarms');
+      if (jumpAlarmsBtn) {
+        jumpAlarmsBtn.addEventListener('click', () => {
+          todayState.editingSlotId = null;
+          todayState.formDraft = null;
+          openAlarmsTab();
         });
       }
 
@@ -1867,7 +1864,19 @@
 
       const mainEl = document.getElementById('main-content');
       if (appState.activeTab === 'today' && mainEl) {
-        bindTodayEvents(mainEl);
+        mainEl.querySelectorAll('[data-today-top-sub]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            appState.todaySubView = btn.dataset.todayTopSub;
+            if (appState.todaySubView === 'schedule') todayState.mode = 'list';
+            persistNavState();
+            render();
+          });
+        });
+        if (appState.todaySubView === 'alarms' && window.JonathanModules?.alarms) {
+          window.JonathanModules.alarms.bindAlarmsTab(mainEl, ctx);
+        } else {
+          bindTodayEvents(mainEl);
+        }
       } else if (appState.activeTab === 'diary' && mainEl) {
         mainEl.querySelectorAll('[data-diary-top-sub]').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -1898,6 +1907,9 @@
         } else if (appState.moreSubView === 'system') {
           if (window.JonathanModules?.voice) {
             window.JonathanModules.voice.bindProfileCard(mainEl, ctx);
+          }
+          if (window.JonathanModules?.alarms) {
+            window.JonathanModules.alarms.bindNotificationSettingsCard(mainEl, ctx);
           }
           if (window.JonathanModules?.tools) {
             window.JonathanModules.tools.bindSystemTools(mainEl, ctx);

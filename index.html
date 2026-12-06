@@ -731,7 +731,7 @@
   <script src="./timer.js?v=1.4"></script>
   <script src="./media.js?v=2.3"></script>
   <script src="./word.js?v=2.6"></script>
-  <script src="./voice.js?v=2.7"></script>
+  <script src="./voice.js?v=3.1"></script>
   <script src="./routine.js?v=2.6"></script>
   <script src="./tools.js?v=2.8"></script>
   <script src="./alarms.js?v=2.9"></script>
@@ -755,7 +755,7 @@
     /* ============================================================
        1. PLATFORM & LOCAL DATABASE LAYER (7 TABLES - READY FOR SQLITE)
        ============================================================ */
-    const APP_VERSION = 'v3.0';
+    const APP_VERSION = 'v3.1';
     const NAV_STATE_KEY = 'jonathan_nav_state_v1';
     const DB_NAME = 'jonathan_local_db';
     const DB_VERSION = 1;
@@ -2157,7 +2157,8 @@
           <div id="brain-chat-log" class="brain-chat-log">${bubbles}</div>
           ${chips ? `<div class="brain-quick-row">${chips}</div>` : ''}
           <form id="brain-chat-form" class="brain-input-row" autocomplete="off">
-            <input id="brain-chat-input" class="form-input" type="text" placeholder="Ask Jonathan anything..." style="flex:1;" />
+            <button type="button" id="btn-brain-mic" class="btn btn-soft" title="Speak to Jonathan" aria-label="Speak to Jonathan" style="padding:10px 12px;font-size:1.05rem;">🎙️</button>
+            <input id="brain-chat-input" class="form-input" type="text" placeholder="Tap 🎙️ or type..." style="flex:1;" />
             <button type="submit" class="btn btn-primary">Send</button>
           </form>
         </div>
@@ -2206,10 +2207,29 @@
         btn.addEventListener('click', () => sendText(btn.dataset.brainQuick));
       });
 
+      const micBtn = backdrop.querySelector('#btn-brain-mic');
+      if (micBtn) {
+        micBtn.addEventListener('click', async () => {
+          if (!window.JonathanModules?.voice?.listenOnce) {
+            showToast('Voice module not ready.');
+            return;
+          }
+          micBtn.disabled = true;
+          micBtn.textContent = '⏳';
+          const res = await window.JonathanModules.voice.listenOnce();
+          micBtn.disabled = false;
+          micBtn.textContent = '🎙️';
+          if (res?.ok && res.text) {
+            sendText(res.text);
+          } else if (res?.error) {
+            showToast(res.error);
+          }
+        });
+      }
+
       const form = backdrop.querySelector('#brain-chat-form');
       if (form) {
         const inp = backdrop.querySelector('#brain-chat-input');
-        if (inp) setTimeout(() => inp.focus(), 40);
         form.addEventListener('submit', (e) => {
           e.preventDefault();
           sendText(inp?.value || '');
@@ -2217,25 +2237,18 @@
       }
     }
 
-    function openSmartBrainModal() {
+    function openSmartBrainModal(autoListen = false) {
       brainChatState.isOpen = true;
       renderBrainModal();
-    }
-
-    // PWA Install Prompt & Offline Service Worker Registration
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      appState.deferredInstallPrompt = e;
-      if (appState.activeTab === 'more' && appState.moreSubView === 'system') {
-        render();
+      if (autoListen) {
+        setTimeout(() => {
+          document.getElementById('btn-brain-mic')?.click();
+        }, 180);
       }
-    });
-
-    if (!isNativePlatform() && 'serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
     }
+    window.openSmartBrainModal = openSmartBrainModal;
+
+    // Android Native App Mode (v3.1)
 
     // Save current tab/view before page unload or backgrounding
     window.addEventListener('pagehide', persistNavState);

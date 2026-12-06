@@ -397,43 +397,21 @@
       return;
     }
 
-    const voiceMod = window.JonathanModules?.voice;
-    const greetingText = voiceMod?.getMorningGreetingText
-      ? voiceMod.getMorningGreetingText()
-      : 'Good morning friend. God loves you so much. Get up and praise Him for another day.';
-
-    function runCycle() {
-      if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
-
-      if (!hasRingtone) {
+    if (hasRingtone) {
+      setRingtoneVolume(0.92);
+      const subEl = alarmState.overlayEl?.querySelector('#alarm-ringing-sub');
+      if (subEl && alarmState.ringtoneTitle) {
+        subEl.textContent = `🎵 Playing: ${alarmState.ringtoneTitle}`;
+      }
+    } else {
+      // No custom ringtone chosen -> loop built-in warm chime cleanly (greeting speaks after challenge is solved!)
+      function runChimeCycle() {
+        if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
         playWarmChime();
+        alarmState.sirenTimer = setTimeout(runChimeCycle, 2200);
       }
-
-      if (voiceMod?.speakWarm) {
-        const leadDelay = hasRingtone ? 2600 : 720;
-        alarmState.sirenTimer = setTimeout(() => {
-          if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
-          // Gently duck custom ringtone while Jonathan speaks the morning greeting
-          if (hasRingtone) setRingtoneVolume(0.2);
-          voiceMod.speakWarm(greetingText, {
-            onEnd: () => {
-              if (hasRingtone) setRingtoneVolume(0.85);
-              if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
-              alarmState.sirenTimer = setTimeout(runCycle, hasRingtone ? 4200 : 2200);
-            },
-            onError: () => {
-              if (hasRingtone) setRingtoneVolume(0.85);
-              if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
-              alarmState.sirenTimer = setTimeout(runCycle, 3500);
-            }
-          });
-        }, leadDelay);
-      } else if (!hasRingtone) {
-        alarmState.sirenTimer = setTimeout(runCycle, 2200);
-      }
+      runChimeCycle();
     }
-
-    runCycle();
 
     try {
       if (navigator.vibrate) {
@@ -561,23 +539,38 @@
     return new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   }
 
+  function speakSolvedMorningMessage() {
+    if (!window.JonathanModules?.voice?.speakWarm) return;
+    const voiceMod = window.JonathanModules.voice;
+    const isTe = window.JonathanLang?.isTeluguContent ? window.JonathanLang.isTeluguContent() : false;
+    const userName = voiceMod.getDisplayName ? voiceMod.getDisplayName() : (isTe ? 'మిత్రమా' : 'friend');
+    const rawGreeting = voiceMod.getMorningGreetingText
+      ? voiceMod.getMorningGreetingText().trim()
+      : (isTe
+          ? `శుభోదయం ${userName}. దేవుడు నిన్ను ఎంతో ప్రేమిస్తున్నాడు. లేచి మరో కొత్త రోజు కోసం ఆయనను స్తుతించు.`
+          : `Good morning ${userName}. God loves you so much. Get up and praise Him for another day.`);
+    const greetingSentence = /[.!?।]$/.test(rawGreeting) ? rawGreeting : `${rawGreeting}.`;
+    const mv = alarmState.morningVerse || FALLBACK_VERSES[0];
+    const cleanRef = (mv.reference || '').replace(/\s*\(KJV\)/i, '');
+    const fullLine = isTe
+      ? `${greetingSentence} నేటి వాక్యం, ${cleanRef}. ${mv.text}`
+      : `${greetingSentence} Here is your verse for today from ${cleanRef}. ${mv.text}`;
+    voiceMod.speakWarm(fullLine, { lang: isTe ? 'te-IN' : 'en-IN' });
+  }
+
   function markAlarmSolved() {
     alarmState.solved = true;
     stopAlarmSound();
     unbindShakeMotion();
     renderAlarmOverlay();
 
-    if (!alarmState.muted && window.JonathanModules?.voice?.speakWarm) {
-      const userName = window.JonathanModules.voice.getDisplayName
-        ? window.JonathanModules.voice.getDisplayName()
-        : 'friend';
-      const mv = alarmState.morningVerse || FALLBACK_VERSES[0];
-      const cleanRef = (mv.reference || '').replace(/\s*\(KJV\)/i, '');
-      const isTe = window.JonathanLang?.isTeluguContent ? window.JonathanLang.isTeluguContent() : false;
-      const line = isTe
-        ? `శభాష్ ${userName}! ఈరోజు దేవుడు నిన్ను దీవించును గాక. నేటి వాక్యం, ${cleanRef}. ${mv.text}`
-        : `Well done, ${userName}! Have a blessed day. Here is your verse from ${cleanRef}. ${mv.text}`;
-      window.JonathanModules.voice.speakWarm(line, { lang: isTe ? 'te-IN' : 'en-IN' });
+    if (!alarmState.muted) {
+      // Brief pause after stopping the ringtone so the spoken morning greeting + verse plays cleanly
+      setTimeout(() => {
+        if (alarmState.isOpen && alarmState.solved && !alarmState.muted) {
+          speakSolvedMorningMessage();
+        }
+      }, 220);
     }
   }
 
@@ -627,11 +620,13 @@
 
     if (alarmState.solved) {
       const mv = alarmState.morningVerse || FALLBACK_VERSES[0];
+      const isTe = window.JonathanLang?.isTeluguContent ? window.JonathanLang.isTeluguContent() : false;
       bodyHtml = `
         <section class="alarm-card" style="text-align:center;">
           <div style="font-size:2.4rem;">🌅</div>
-          <div style="font-size:1.25rem;font-weight:700;">Good morning, ${ctx.escapeHtml(userName)}!</div>
-          <p style="font-size:0.88rem;color:#cbd5e1;">You're awake and ready for the day. Here is a verse to start strong:</p>
+          <div style="font-size:1.2rem;font-weight:700;">${isTe ? `శుభోదయం, ${ctx.escapeHtml(userName)}!` : `Good morning, ${ctx.escapeHtml(userName)}!`}</div>
+          <p style="font-size:0.9rem;color:#fef08a;font-style:italic;line-height:1.5;">“${ctx.escapeHtml(spokenLine)}”</p>
+          <div style="font-size:0.78rem;color:#cbd5e1;margin-top:2px;">${isTe ? 'నేటి బైబిల్ వాక్యం:' : 'Verse of the Day:'}</div>
           <div class="alarm-verse-target" style="text-align:left;">
             “${ctx.escapeHtml(mv.text)}”
             <div style="margin-top:6px;font-family:system-ui,sans-serif;font-size:0.8rem;font-weight:700;color:#fde68a;">
@@ -639,8 +634,8 @@
             </div>
           </div>
           <div style="display:flex;gap:8px;">
-            <button type="button" class="alarm-ghost-btn" id="alarm-replay-verse" style="flex:1;padding:10px;">🔊 Read Verse Again</button>
-            <button type="button" class="alarm-primary-btn" id="alarm-done-btn" style="flex:1;">Start My Day →</button>
+            <button type="button" class="alarm-ghost-btn" id="alarm-replay-verse" style="flex:1;padding:10px;">🔊 ${isTe ? 'మళ్ళీ విను' : 'Replay Greeting & Verse'}</button>
+            <button type="button" class="alarm-primary-btn" id="alarm-done-btn" style="flex:1;">${isTe ? 'రోజు మొదలుపెట్టు →' : 'Start My Day →'}</button>
           </div>
         </section>
       `;
@@ -735,7 +730,11 @@
           <div class="alarm-slot-label">${ctx.escapeHtml(alarmState.slotName)}</div>
           ${
             !alarmState.solved
-              ? `<p style="font-size:0.84rem;color:#fef08a;margin-top:8px;font-style:italic;line-height:1.45;">“${ctx.escapeHtml(spokenLine)}”</p>`
+              ? `<p id="alarm-ringing-sub" style="font-size:0.82rem;color:#cbd5e1;margin-top:6px;">${
+                  alarmState.ringtoneTitle
+                    ? `🎵 Playing: ${ctx.escapeHtml(alarmState.ringtoneTitle)}`
+                    : '🔔 Solve the challenge to hear your morning greeting &amp; verse'
+                }</p>`
               : ''
           }
         </div>
@@ -754,11 +753,7 @@
     const replayBtn = overlay.querySelector('#alarm-replay-verse');
     if (replayBtn) {
       replayBtn.addEventListener('click', () => {
-        const mv = alarmState.morningVerse || FALLBACK_VERSES[0];
-        const cleanRef = (mv.reference || '').replace(/\s*\(KJV\)/i, '');
-        if (window.JonathanModules?.voice?.speakWarm) {
-          window.JonathanModules.voice.speakWarm(`${cleanRef}. ${mv.text}`);
-        }
+        speakSolvedMorningMessage();
       });
     }
 
@@ -1110,7 +1105,7 @@
         <div class="form-group" style="margin-bottom:10px;">
           <label class="form-label" for="default-alarm-ringtone">🎵 Default Alarm Ringtone / Music</label>
           <select id="default-alarm-ringtone" class="form-select">
-            <option value="" ${!getDefaultRingtoneId() ? 'selected' : ''}>🔔 Built-in Warm Chime + Spoken Greeting</option>
+            <option value="" ${!getDefaultRingtoneId() ? 'selected' : ''}>🔔 Built-in Warm Chime (Greeting plays after challenge)</option>
             ${(alarmState.songsCache || [])
               .map(
                 (s) => `<option value="${ctx.escapeHtml(s.id)}" ${getDefaultRingtoneId() === s.id ? 'selected' : ''}>🎵 ${ctx.escapeHtml(s.title)}</option>`
@@ -1122,7 +1117,7 @@
               ➕ Upload Audio Ringtone
             </label>
             <input id="inp-upload-alarm-ringtone" class="backup-file-hidden" type="file" accept="audio/*" />
-            <span class="muted" style="font-size:0.74rem;">Music ducks softly while Jonathan greets you!</span>
+            <span class="muted" style="font-size:0.74rem;">Ringtone stops when solved — then Jonathan greets you &amp; reads your verse!</span>
           </div>
         </div>
 

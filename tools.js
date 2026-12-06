@@ -266,6 +266,19 @@
     { reference: 'Joshua 1:9', text: 'Be strong and of a good courage; be not afraid, for the LORD thy God is with thee.' }
   ];
 
+  const DEFAULT_RINGTONE_KEY = 'jonathan_alarm_ringtone_v1';
+
+  function getDefaultRingtoneId() {
+    try { return localStorage.getItem(DEFAULT_RINGTONE_KEY) || ''; } catch (_) { return ''; }
+  }
+
+  function setDefaultRingtoneId(mediaId) {
+    try {
+      if (!mediaId) localStorage.removeItem(DEFAULT_RINGTONE_KEY);
+      else localStorage.setItem(DEFAULT_RINGTONE_KEY, String(mediaId));
+    } catch (_) {}
+  }
+
   const alarmState = {
     isOpen: false,
     overlayEl: null,
@@ -273,12 +286,17 @@
     slotName: 'Morning Wake Up',
     challenge: 'math',
     difficulty: 'medium',
+    ringtoneMediaId: '',
+    ringtoneTitle: '',
     muted: false,
     solved: false,
     // Audio & vibration handles
     audioCtx: null,
+    ringtoneAudio: null,
+    ringtoneUrl: null,
     sirenTimer: null,
     vibTimer: null,
+    songsCache: [],
     // Challenge data
     mathProblems: [],
     mathIndex: 0,
@@ -336,9 +354,48 @@
     } catch (_) {}
   }
 
-  function startAlarmSound() {
+  async function startCustomRingtoneIfSet() {
+    const targetId = alarmState.ringtoneMediaId || getDefaultRingtoneId();
+    if (!targetId || !alarmState.ctx) return false;
+    try {
+      const item = await alarmState.ctx.db.getById(alarmState.ctx.STORES.MEDIA_LIBRARY, targetId);
+      if (!item || !item.blob) return false;
+      alarmState.ringtoneTitle = item.title || 'Custom Ringtone';
+      const url = URL.createObjectURL(item.blob);
+      const audio = new Audio(url);
+      audio.loop = true;
+      audio.volume = 0.85;
+      alarmState.ringtoneUrl = url;
+      alarmState.ringtoneAudio = audio;
+      await audio.play();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setRingtoneVolume(vol) {
+    if (alarmState.ringtoneAudio) {
+      try { alarmState.ringtoneAudio.volume = Math.max(0, Math.min(1, vol)); } catch (_) {}
+    }
+  }
+
+  async function startAlarmSound() {
     stopAlarmSound();
     if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
+
+    // Pause background music player if currently playing so alarm audio is clear
+    try {
+      if (window.JonathanAudio?.getCurrentItem && window.JonathanAudio.getCurrentItem()) {
+        window.JonathanAudio.stopAndHide();
+      }
+    } catch (_) {}
+
+    const hasRingtone = await startCustomRingtoneIfSet();
+    if (alarmState.muted || alarmState.solved || !alarmState.isOpen) {
+      stopAlarmSound();
+      return;
+    }
 
     const voiceMod = window.JonathanModules?.voice;
     const greetingText = voiceMod?.getMorningGreetingText
@@ -347,23 +404,31 @@
 
     function runCycle() {
       if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
-      playWarmChime();
+
+      if (!hasRingtone) {
+        playWarmChime();
+      }
 
       if (voiceMod?.speakWarm) {
+        const leadDelay = hasRingtone ? 2600 : 720;
         alarmState.sirenTimer = setTimeout(() => {
           if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
+          // Gently duck custom ringtone while Jonathan speaks the morning greeting
+          if (hasRingtone) setRingtoneVolume(0.2);
           voiceMod.speakWarm(greetingText, {
             onEnd: () => {
+              if (hasRingtone) setRingtoneVolume(0.85);
               if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
-              alarmState.sirenTimer = setTimeout(runCycle, 2200);
+              alarmState.sirenTimer = setTimeout(runCycle, hasRingtone ? 4200 : 2200);
             },
             onError: () => {
+              if (hasRingtone) setRingtoneVolume(0.85);
               if (alarmState.muted || alarmState.solved || !alarmState.isOpen) return;
-              alarmState.sirenTimer = setTimeout(runCycle, 2400);
+              alarmState.sirenTimer = setTimeout(runCycle, 3500);
             }
           });
-        }, 720);
-      } else {
+        }, leadDelay);
+      } else if (!hasRingtone) {
         alarmState.sirenTimer = setTimeout(runCycle, 2200);
       }
     }
@@ -391,6 +456,18 @@
     if (alarmState.vibTimer) {
       clearInterval(alarmState.vibTimer);
       alarmState.vibTimer = null;
+    }
+    if (alarmState.ringtoneAudio) {
+      try {
+        alarmState.ringtoneAudio.pause();
+        alarmState.ringtoneAudio.removeAttribute('src');
+        alarmState.ringtoneAudio.load();
+      } catch (_) {}
+      alarmState.ringtoneAudio = null;
+    }
+    if (alarmState.ringtoneUrl) {
+      try { URL.revokeObjectURL(alarmState.ringtoneUrl); } catch (_) {}
+      alarmState.ringtoneUrl = null;
     }
     if (window.JonathanModules?.voice?.stopSpeaking) {
       window.JonathanModules.voice.stopSpeaking();
@@ -773,6 +850,8 @@
     alarmState.slotName = options?.slotName || 'Morning Wake Up';
     alarmState.challenge = options?.challenge || 'math';
     alarmState.difficulty = options?.difficulty || 'medium';
+    alarmState.ringtoneMediaId = options?.ringtoneMediaId || '';
+    alarmState.ringtoneTitle = '';
     alarmState.muted = false;
     alarmState.solved = false;
     alarmState.mathIndex = 0;
@@ -881,7 +960,7 @@
         }
       }
 
-      ['jonathan_lang_v1', 'jonathan_profile_v1', 'jonathan_nav_state_v1', 'jonathan_word_ui_v1', 'jonathan_word_subtab_v1', 'jonathan_slot_checks_v1', 'jonathan_prayers_v1', 'jonathan_daily_checkin_v1'].forEach((k) => {
+      ['jonathan_lang_v1', 'jonathan_alarm_ringtone_v1', 'jonathan_profile_v1', 'jonathan_nav_state_v1', 'jonathan_word_ui_v1', 'jonathan_word_subtab_v1', 'jonathan_slot_checks_v1', 'jonathan_prayers_v1', 'jonathan_daily_checkin_v1'].forEach((k) => {
         try {
           const v = localStorage.getItem(k);
           if (v !== null) payload.preferences[k] = v;
@@ -1028,6 +1107,25 @@
           Test your morning wake-up challenges right now in the browser. (Native lock-screen wake-up alarm connects in Phase 4.)
         </p>
 
+        <div class="form-group" style="margin-bottom:10px;">
+          <label class="form-label" for="default-alarm-ringtone">🎵 Default Alarm Ringtone / Music</label>
+          <select id="default-alarm-ringtone" class="form-select">
+            <option value="" ${!getDefaultRingtoneId() ? 'selected' : ''}>🔔 Built-in Warm Chime + Spoken Greeting</option>
+            ${(alarmState.songsCache || [])
+              .map(
+                (s) => `<option value="${ctx.escapeHtml(s.id)}" ${getDefaultRingtoneId() === s.id ? 'selected' : ''}>🎵 ${ctx.escapeHtml(s.title)}</option>`
+              )
+              .join('')}
+          </select>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap;">
+            <label class="backup-file-label" for="inp-upload-alarm-ringtone" style="padding:7px 11px;font-size:0.78rem;">
+              ➕ Upload Audio Ringtone
+            </label>
+            <input id="inp-upload-alarm-ringtone" class="backup-file-hidden" type="file" accept="audio/*" />
+            <span class="muted" style="font-size:0.74rem;">Music ducks softly while Jonathan greets you!</span>
+          </div>
+        </div>
+
         <div class="time-grid form-group" style="margin-bottom:10px;">
           <div>
             <label class="form-label" for="preview-alarm-type">Challenge</label>
@@ -1116,6 +1214,49 @@
     if (typeSel) typeSel.addEventListener('change', () => { backupState.previewChallenge = typeSel.value; });
     if (diffSel) diffSel.addEventListener('change', () => { backupState.previewDifficulty = diffSel.value; });
 
+    const ringtoneSel = container.querySelector('#default-alarm-ringtone');
+    if (ringtoneSel) {
+      ringtoneSel.addEventListener('change', () => {
+        setDefaultRingtoneId(ringtoneSel.value);
+        ctx.showToast(ringtoneSel.value ? 'Default alarm ringtone saved!' : 'Using built-in warm chime.');
+      });
+    }
+
+    const ringtoneUp = container.querySelector('#inp-upload-alarm-ringtone');
+    if (ringtoneUp) {
+      ringtoneUp.addEventListener('change', async () => {
+        const file = ringtoneUp.files && ringtoneUp.files[0];
+        if (!file) return;
+        try {
+          let storedBlob = file;
+          if (file.size <= 50 * 1024 * 1024 && typeof file.arrayBuffer === 'function') {
+            const buf = await file.arrayBuffer();
+            storedBlob = new Blob([buf], { type: file.type || 'audio/mpeg' });
+          }
+          const title = (file.name || 'Alarm Ringtone').replace(/\.[^/.]+$/, '').trim() || 'Alarm Ringtone';
+          const record = {
+            id: ctx.db.generateId('media'),
+            title,
+            type: 'song',
+            notes: 'Alarm ringtone',
+            fileName: file.name,
+            mimeType: file.type || 'audio/mpeg',
+            size: file.size || storedBlob.size || 0,
+            filePath: '',
+            blob: storedBlob,
+            createdAt: new Date().toISOString()
+          };
+          await ctx.db.put(ctx.STORES.MEDIA_LIBRARY, record);
+          setDefaultRingtoneId(record.id);
+          await ctx.refreshData();
+          ctx.rerender();
+          ctx.showToast(`Alarm ringtone set: ${title}`);
+        } catch (_) {
+          ctx.showToast('Could not save ringtone audio file.');
+        }
+      });
+    }
+
     const launchBtn = container.querySelector('#btn-preview-alarm-launch');
     if (launchBtn) {
       launchBtn.addEventListener('click', () => {
@@ -1123,7 +1264,8 @@
           {
             slotName: 'Alarm Preview Test',
             challenge: backupState.previewChallenge,
-            difficulty: backupState.previewDifficulty
+            difficulty: backupState.previewDifficulty,
+            ringtoneMediaId: getDefaultRingtoneId()
           },
           ctx
         );
@@ -1133,9 +1275,19 @@
 
   /* ---------- Public Module Interface ---------- */
   window.JonathanModules.tools = {
-    async load() {
+    async load(ctx) {
       injectStyles();
+      try {
+        const allMedia = ctx ? await ctx.db.getAll(ctx.STORES.MEDIA_LIBRARY) : [];
+        alarmState.songsCache = (allMedia || []).filter((m) => m.type === 'song');
+      } catch (_) {
+        alarmState.songsCache = [];
+      }
     },
+    getAvailableRingtones() {
+      return [...(alarmState.songsCache || [])];
+    },
+    getDefaultRingtoneId,
     renderSystemTools,
     bindSystemTools,
     launchAlarmChallenge,

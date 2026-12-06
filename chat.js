@@ -184,6 +184,23 @@
     ]
   };
 
+  /* Dynamic getters: read external data/jokes.json & data/prayers.json first,
+     falling back seamlessly to built-in defaults if files are not uploaded yet */
+  function getPrayersPool(te) {
+    const ext = window.JonathanContent?.getShortPrayers?.(te ? 'te' : 'en');
+    return ext && ext.length ? ext : (te ? SHORT_PRAYERS.te : SHORT_PRAYERS.en);
+  }
+
+  function getJokesPool(te) {
+    const ext = window.JonathanContent?.getJokes?.(te ? 'te' : 'en');
+    return ext && ext.length ? ext : (te ? JOKES.te : JOKES.en);
+  }
+
+  function getStudyPepPool(te) {
+    const ext = window.JonathanContent?.getStudyPep?.(te ? 'te' : 'en');
+    return ext && ext.length ? ext : (te ? STUDY_PEP.te : STUDY_PEP.en);
+  }
+
   /* ============================================================
      MAIN CONVERSATIONAL RESPONDER
      Returns null if input isn't matched, or:
@@ -203,13 +220,13 @@
     // 1. Follow-up handling ("one more", "another", "tell me more")
     if (/^(one\s+more|another|another\s+one|more|tell\s+me\s+more|ఇంకొకటి|మరోటి|మరొకటి)$/i.test(lower)) {
       if (mem.lastTopic === 'joke') {
-        const j = pickVaried('joke_' + (te ? 'te' : 'en'), te ? JOKES.te : JOKES.en);
+        const j = pickVaried('joke_' + (te ? 'te' : 'en'), getJokesPool(te));
         return te
-          ? { display: j.text, spoken: j.text, phoneticTe: j.phonetic, badge: '😄 నవ్వుకోండి', topic: 'joke' }
+          ? { display: typeof j === 'string' ? j : j.text, spoken: typeof j === 'string' ? j : j.text, phoneticTe: typeof j === 'string' ? undefined : (j.phonetic || undefined), badge: '😄 నవ్వుకోండి', topic: 'joke' }
           : { display: j, spoken: j, badge: '😄 Smile', topic: 'joke' };
       }
       if (mem.lastTopic === 'prayer') {
-        const p = pickVaried('prayer_' + (te ? 'te' : 'en'), te ? SHORT_PRAYERS.te : SHORT_PRAYERS.en);
+        const p = pickVaried('prayer_' + (te ? 'te' : 'en'), getPrayersPool(te));
         return {
           display: fill(p.text),
           spoken: fill(p.text),
@@ -219,9 +236,9 @@
         };
       }
       if (mem.lastTopic === 'study') {
-        const pep = pickVaried('study_' + (te ? 'te' : 'en'), te ? STUDY_PEP.te : STUDY_PEP.en);
+        const pep = pickVaried('study_' + (te ? 'te' : 'en'), getStudyPepPool(te));
         return te
-          ? { display: fill(pep.text), spoken: fill(pep.text), phoneticTe: fill(pep.phonetic), badge: '📚 ప్రోత్సాహం', topic: 'study' }
+          ? { display: fill(typeof pep === 'string' ? pep : pep.text), spoken: fill(typeof pep === 'string' ? pep : pep.text), phoneticTe: typeof pep === 'string' || !pep.phonetic ? undefined : fill(pep.phonetic), badge: '📚 ప్రోత్సాహం', topic: 'study' }
           : { display: fill(pep), spoken: fill(pep), badge: '📚 Study Boost', topic: 'study' };
       }
     }
@@ -292,7 +309,7 @@
     // 6. Pray for me / Say a prayer
     if (/\b(pray\s+for\s+me|pray\s+with\s+me|say\s+a\s+prayer|short\s+prayer|prarthana\s+cheppu)\b|నా\s*కోసం\s*ప్రార్థించు|చిన్న\s*ప్రార్థన|ప్రార్థన\s*చెప్పు/i.test(lower)) {
       mem.lastTopic = 'prayer';
-      const p = pickVaried('prayer_' + (te ? 'te' : 'en'), te ? SHORT_PRAYERS.te : SHORT_PRAYERS.en);
+      const p = pickVaried('prayer_' + (te ? 'te' : 'en'), getPrayersPool(te));
       return {
         display: fill(p.text),
         spoken: fill(p.text),
@@ -305,9 +322,9 @@
     // 7. Tell me a joke / Make me laugh
     if (/\b(joke|make\s+me\s+laugh|something\s+funny|funny|laugh|joke\s+cheppu)\b|జోక్|నవ్వించు/i.test(lower)) {
       mem.lastTopic = 'joke';
-      const j = pickVaried('joke_' + (te ? 'te' : 'en'), te ? JOKES.te : JOKES.en);
+      const j = pickVaried('joke_' + (te ? 'te' : 'en'), getJokesPool(te));
       return te
-        ? { display: j.text, spoken: j.text, phoneticTe: j.phonetic, badge: '😄 నవ్వుకోండి', topic: 'joke' }
+        ? { display: typeof j === 'string' ? j : j.text, spoken: typeof j === 'string' ? j : j.text, phoneticTe: typeof j === 'string' ? undefined : (j.phonetic || undefined), badge: '😄 నవ్వుకోండి', topic: 'joke' }
         : { display: j, spoken: j, badge: '😄 Smile', topic: 'joke' };
     }
 
@@ -361,9 +378,9 @@
     // 10. Study / Exam encouragement
     if (/\b(exam|exams|syllabus|study\s+tips|cant\s+focus|can'?t\s+focus|hard\s+to\s+study|prepare|preparation|gate|ese|tspsc|tgpsc)\b|పరీక్ష|సిలబస్|చదువు\s*కష్టం|ఫోకస్\s*రావడం\s*లేదు/i.test(lower)) {
       mem.lastTopic = 'study';
-      const pep = pickVaried('study_' + (te ? 'te' : 'en'), te ? STUDY_PEP.te : STUDY_PEP.en);
+      const pep = pickVaried('study_' + (te ? 'te' : 'en'), getStudyPepPool(te));
       return te
-        ? { display: fill(pep.text), spoken: fill(pep.text), phoneticTe: fill(pep.phonetic), badge: '📚 చదువు ప్రోత్సాహం', topic: 'study' }
+        ? { display: fill(typeof pep === 'string' ? pep : pep.text), spoken: fill(typeof pep === 'string' ? pep : pep.text), phoneticTe: typeof pep === 'string' || !pep.phonetic ? undefined : fill(pep.phonetic), badge: '📚 చదువు ప్రోత్సాహం', topic: 'study' }
         : { display: fill(pep), spoken: fill(pep), badge: '📚 Exam Boost', topic: 'study' };
     }
 

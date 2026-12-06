@@ -608,15 +608,16 @@
 <body>
   <div id="app"></div>
 
-  <!-- Core Language Engine + Feature Modules (v2.6) -->
+  <!-- Core Language & Chat Engines + Feature Modules (v2.7) -->
   <script src="./lang.js?v=2.6"></script>
+  <script src="./chat.js?v=2.7"></script>
   <script src="./diary.js?v=1.3"></script>
   <script src="./timer.js?v=1.4"></script>
   <script src="./media.js?v=2.3"></script>
   <script src="./word.js?v=2.6"></script>
-  <script src="./voice.js?v=2.6"></script>
+  <script src="./voice.js?v=2.7"></script>
   <script src="./routine.js?v=2.6"></script>
-  <script src="./tools.js?v=2.6"></script>
+  <script src="./tools.js?v=2.7"></script>
 
   <script>
     /* ============================================================
@@ -636,7 +637,7 @@
     /* ============================================================
        1. PLATFORM & LOCAL DATABASE LAYER (7 TABLES - READY FOR SQLITE)
        ============================================================ */
-    const APP_VERSION = 'v2.6';
+    const APP_VERSION = 'v2.7';
     const NAV_STATE_KEY = 'jonathan_nav_state_v1';
     const DB_NAME = 'jonathan_local_db';
     const DB_VERSION = 1;
@@ -830,7 +831,8 @@
           },
           alarmConfig: {
             challenge: slotInput.alarmConfig?.challenge || 'math',
-            difficulty: slotInput.alarmConfig?.difficulty || 'medium'
+            difficulty: slotInput.alarmConfig?.difficulty || 'medium',
+            ringtoneMediaId: slotInput.alarmConfig?.ringtoneMediaId || ''
           },
           createdAt: existing?.createdAt || nowIso,
           updatedAt: nowIso
@@ -1005,7 +1007,7 @@
         repeatDays: [...WEEKDAYS],
         notes: '',
         flags: { alarm: false, diary: false, timer: false },
-        alarmConfig: { challenge: 'math', difficulty: 'medium' }
+        alarmConfig: { challenge: 'math', difficulty: 'medium', ringtoneMediaId: '' }
       };
     }
 
@@ -1021,6 +1023,7 @@
       if (g('#flag-timer')) todayState.formDraft.flags.timer = g('#flag-timer').checked;
       if (g('#alarm-challenge')) todayState.formDraft.alarmConfig.challenge = g('#alarm-challenge').value;
       if (g('#alarm-difficulty')) todayState.formDraft.alarmConfig.difficulty = g('#alarm-difficulty').value;
+      if (g('#alarm-ringtone')) todayState.formDraft.alarmConfig.ringtoneMediaId = g('#alarm-ringtone').value;
     }
 
     function renderBadges(slot) {
@@ -1241,6 +1244,18 @@
                           </select>
                         </div>
                       </div>
+                      <div style="margin-top:10px;">
+                        <label class="form-label" for="alarm-ringtone">🎵 Alarm Ringtone / Music</label>
+                        <select id="alarm-ringtone" class="form-select">
+                          <option value="" ${!draft.alarmConfig.ringtoneMediaId ? 'selected' : ''}>🔔 Use Default Alarm Ringtone / Warm Chime</option>
+                          ${(window.JonathanModules?.tools?.getAvailableRingtones ? window.JonathanModules.tools.getAvailableRingtones() : [])
+                            .map(
+                              (s) => `<option value="${escapeHtml(s.id)}" ${draft.alarmConfig.ringtoneMediaId === s.id ? 'selected' : ''}>🎵 ${escapeHtml(s.title)}</option>`
+                            )
+                            .join('')}
+                        </select>
+                        <div class="muted" style="font-size:0.74rem;margin-top:4px;">Upload songs in the Media tab or More → Alarm Preview to pick them here.</div>
+                      </div>
                     </div>`
                   : ''
               }
@@ -1345,6 +1360,14 @@
                 <p class="muted">
                   Challenge: <strong>${challengeNames[slot.alarmConfig?.challenge] || 'Math Problems'}</strong> •
                   Difficulty: <strong style="text-transform:capitalize;">${escapeHtml(slot.alarmConfig?.difficulty || 'medium')}</strong>
+                </p>
+                <p class="muted" style="margin-top:4px;font-size:0.84rem;">
+                  🎵 Ringtone: <strong>${escapeHtml((() => {
+                    const songs = window.JonathanModules?.tools?.getAvailableRingtones ? window.JonathanModules.tools.getAvailableRingtones() : [];
+                    const rid = slot.alarmConfig?.ringtoneMediaId || (window.JonathanModules?.tools?.getDefaultRingtoneId ? window.JonathanModules.tools.getDefaultRingtoneId() : '');
+                    const hit = songs.find((x) => x.id === rid);
+                    return hit ? hit.title : 'Built-in Warm Chime + Spoken Greeting';
+                  })())}</strong>
                 </p>
                 <p class="muted" style="margin-top:6px;font-size:0.82rem;">Native lock-screen wake-up alarm connects in Phase 4 (Android build). Test your challenge below:</p>
                 <div class="btn-row">
@@ -1674,7 +1697,8 @@
             },
             alarmConfig: {
               challenge: slot.alarmConfig?.challenge || 'math',
-              difficulty: slot.alarmConfig?.difficulty || 'medium'
+              difficulty: slot.alarmConfig?.difficulty || 'medium',
+              ringtoneMediaId: slot.alarmConfig?.ringtoneMediaId || ''
             }
           };
           todayState.mode = 'form';
@@ -1738,7 +1762,8 @@
               {
                 slotName: slot.name,
                 challenge: slot.alarmConfig?.challenge || 'math',
-                difficulty: slot.alarmConfig?.difficulty || 'medium'
+                difficulty: slot.alarmConfig?.difficulty || 'medium',
+                ringtoneMediaId: slot.alarmConfig?.ringtoneMediaId || ''
               },
               getModuleContext()
             );

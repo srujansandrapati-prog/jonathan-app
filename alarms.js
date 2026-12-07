@@ -1,5 +1,5 @@
 /* ============================================================
-   JONATHAN — v2.9 STANDALONE ALARMS, SLOT NOTIFICATIONS & EXTERNAL CARE DB
+   JONATHAN — v3.3 TRUE-RINGING ANDROID ALARMCLOCK, SNOOZE & 7-DAY ROTATING CARE
    DAILY COMPANION CARE NOTIFICATIONS (60 EN + 60 తెలుగు PHRASES)
    - Standalone Alarms (independent of daily schedule slots)
    - Exact-time Alarm Challenge auto-trigger
@@ -15,6 +15,7 @@
   const NOTIF_PREFS_KEY = 'jonathan_notif_prefs_v1';
   const FIRED_LOG_KEY = 'jonathan_fired_events_v1';
   const PHRASE_QUEUE_KEY = 'jonathan_care_queue_v1';
+  const NATIVE_REQCODES_KEY = 'jonathan_native_alarm_reqcodes_v1';
 
   const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -796,8 +797,206 @@
   let latestCtx = null;
   let schedulerTimer = null;
 
+  function getNativeAlarmPlugin() {
+    return window.Capacitor?.Plugins?.JonathanAlarm || null;
+  }
+
+  function readSavedReqCodes() {
+    try {
+      const raw = localStorage.getItem(NATIVE_REQCODES_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeSavedReqCodes(codes) {
+    try { localStorage.setItem(NATIVE_REQCODES_KEY, JSON.stringify(codes)); } catch (_) {}
+  }
+
+  function computeNextTriggerMs(alarm, now = new Date()) {
+    if (!alarm?.time || !alarm.time.includes(':')) return null;
+    const [h, m] = alarm.time.split(':').map(Number);
+    const isOneTime = !Array.isArray(alarm.repeatDays) || alarm.repeatDays.length === 0;
+    for (let dayOffset = 0; dayOffset <= 7; dayOffset++) {
+      const cand = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, h, m, 0, 0);
+      if (cand.getTime() <= now.getTime() + 2000) continue;
+      const dayKey = WEEKDAYS[cand.getDay()];
+      if (isOneTime || alarm.repeatDays.includes(dayKey)) {
+        return cand.getTime();
+      }
+    }
+    return null;
+  }
+
+  let nativeAlarmListenersWired = false;
+  let fullScreenPermGranted = true;
+
+  async function stopNativeRinging() {
+    const nativeAlarm = getNativeAlarmPlugin();
+    if (nativeAlarm?.stopRinging) {
+      try { await nativeAlarm.stopRinging(); } catch (_) {}
+    }
+  }
+
+  async function snoozeAlarm(alarmConfig, minutes = 5, ctx = latestCtx) {
+    const mins = Math.max(1, Number(minutes) || 5);
+    await stopNativeRinging();
+    const triggerAtMs = Date.now() + mins * 60000;
+    const nativeAlarm = getNativeAlarmPlugin();
+    if (nativeAlarm?.scheduleAlarm) {
+      try {
+        await nativeAlarm.scheduleAlarm({
+          requestCode: 2999,
+          triggerAtMs,
+          id: alarmConfig?.id || 'snooze',
+          label: `${alarmConfig?.slotName || alarmConfig?.label || 'Alarm'} (Snoozed)`,
+          challenge: alarmConfig?.challenge || 'math',
+          difficulty: alarmConfig?.difficulty || 'medium',
+          ringtoneMediaId: alarmConfig?.ringtoneMediaId || ''
+        });
+      } catch (_) {}
+    } else {
+      setTimeout(() => {
+        if (window.JonathanModules?.tools?.launchAlarmChallenge && latestCtx) {
+          window.JonathanModules.tools.launchAlarmChallenge({ ...alarmConfig, isNativeRinging: false }, latestCtx);
+        }
+      }, mins * 60000);
+    }
+    if (ctx?.showToast) ctx.showToast(`😴 Snoozed for ${mins} minutes`);
+  }
+
+  async function scheduleTestRingIn10Seconds(ctx = latestCtx) {
+    const nativeAlarm = getNativeAlarmPlugin();
+    if (!nativeAlarm?.scheduleAlarm) {
+      if (ctx?.showToast) ctx.showToast('Native alarm plugin only runs inside the installed Android v3.3 APK.');
+      return;
+    }
+    try {
+      await nativeAlarm.scheduleAlarm({
+        requestCode: 2998,
+        triggerAtMs: Date.now() + 10000,
+        id: 'test_10s',
+        label: '10s Wake-Up Test',
+        challenge: 'math',
+        difficulty: 'easy',
+        ringtoneMediaId: ''
+      });
+      if (ctx?.showToast) ctx.showToast('⏰ Alarm set for 10 seconds! Lock your screen to test real wake-up.');
+    } catch (e) {
+      if (ctx?.showToast) ctx.showToast('Could not schedule test alarm: ' + String(e?.message || e));
+    }
+  }
+
+  function handleIncomingNativeAlarm(alarmObj) {
+    if (!alarmObj || !latestCtx) return;
+    if (window.JonathanModules?.tools?.launchAlarmChallenge) {
+      window.JonathanModules.tools.launchAlarmChallenge(
+        {
+          id: alarmObj.id || 'alarm',
+          slotName: alarmObj.label || 'Jonathan Alarm',
+          challenge: alarmObj.challenge || 'math',
+          difficulty: alarmObj.difficulty || 'medium',
+          ringtoneMediaId: alarmObj.ringtoneMediaId || '',
+          isNativeRinging: true,
+          isTest: alarmObj.id === 'test_10s'
+        },
+        latestCtx
+      );
+    }
+    // Disable one-time alarm if it matches, and refresh next occurrence for repeating alarms
+    const matched = state.alarms.find((x) => x.id === alarmObj.id);
+    if (matched && (!Array.isArray(matched.repeatDays) || matched.repeatDays.length === 0)) {
+      matched.enabled = false;
+      writeAlarms(state.alarms);
+    }
+    setTimeout(() => syncNativeSchedules(latestCtx), 2500);
+  }
+
+  async function checkPendingNativeAlarm() {
+    const nativeAlarm = getNativeAlarmPlugin();
+    if (!nativeAlarm?.getPendingAlarm) return;
+    try {
+      const res = await nativeAlarm.getPendingAlarm();
+      if (res?.ringing && res?.alarm) {
+        handleIncomingNativeAlarm(res.alarm);
+      }
+    } catch (_) {}
+  }
+
+  async function refreshFullScreenPermStatus(ctx) {
+    const nativeAlarm = getNativeAlarmPlugin();
+    if (!nativeAlarm?.checkFullScreenPermission) {
+      fullScreenPermGranted = true;
+      return;
+    }
+    try {
+      const res = await nativeAlarm.checkFullScreenPermission();
+      const nextVal = res?.granted !== false;
+      if (nextVal !== fullScreenPermGranted) {
+        fullScreenPermGranted = nextVal;
+        if (ctx?.rerender) ctx.rerender();
+      }
+    } catch (_) {}
+  }
+
+  function wireNativeAlarmListeners(ctx) {
+    if (nativeAlarmListenersWired) return;
+    const nativeAlarm = getNativeAlarmPlugin();
+    if (!nativeAlarm) return;
+    nativeAlarmListenersWired = true;
+    try {
+      if (typeof nativeAlarm.addListener === 'function') {
+        nativeAlarm.addListener('alarmTriggered', (alarmObj) => {
+          handleIncomingNativeAlarm(alarmObj);
+        });
+      }
+    } catch (_) {}
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkPendingNativeAlarm();
+        refreshFullScreenPermStatus(latestCtx);
+      }
+    });
+    checkPendingNativeAlarm();
+    refreshFullScreenPermStatus(ctx);
+  }
+
   async function syncNativeSchedules(ctx) {
-    // Runs only inside Phase 3 Capacitor Native Android APK
+    const now = new Date();
+
+    // 1) TRUE-RINGING STANDALONE ALARMS via Android AlarmManager.setAlarmClock
+    const nativeAlarm = getNativeAlarmPlugin();
+    if (nativeAlarm?.scheduleAlarm && nativeAlarm?.cancelAlarm) {
+      try {
+        const prevCodes = readSavedReqCodes();
+        for (const rc of prevCodes) {
+          try { await nativeAlarm.cancelAlarm({ requestCode: rc }); } catch (_) {}
+        }
+        const newCodes = [];
+        let reqCode = 2001;
+        const enabledAlarms = (state.alarms || []).filter((al) => al.enabled && al.time);
+        for (const alarm of enabledAlarms) {
+          const triggerAtMs = computeNextTriggerMs(alarm, now);
+          if (!triggerAtMs) continue;
+          await nativeAlarm.scheduleAlarm({
+            requestCode: reqCode,
+            triggerAtMs,
+            id: alarm.id,
+            label: alarm.label || 'Morning Wake Up',
+            challenge: alarm.challenge || 'math',
+            difficulty: alarm.difficulty || 'medium',
+            ringtoneMediaId: alarm.ringtoneMediaId || ''
+          });
+          newCodes.push(reqCode);
+          reqCode += 1;
+        }
+        writeSavedReqCodes(newCodes);
+      } catch (_) {}
+    }
+
+    // 2) SLOT REMINDERS & 7-DAY ROTATING CARE CHECK-INS via LocalNotifications
     if (!window.Capacitor?.Plugins?.LocalNotifications?.schedule) return;
     try {
       const LN = window.Capacitor.Plugins.LocalNotifications;
@@ -808,7 +1007,7 @@
       const toSchedule = [];
       let nextId = 1001;
 
-      // Schedule Slot Reminders
+      // Schedule Routine Slot Reminders
       if (state.notifPrefs.slotRemindersEnabled && Array.isArray(ctx?.slots)) {
         const isTe = window.JonathanLang?.isTeluguContent ? window.JonathanLang.isTeluguContent() : false;
         for (const slot of ctx.slots) {
@@ -816,31 +1015,45 @@
           const [h, m] = slot.startTime.split(':').map(Number);
           const days = Array.isArray(slot.repeatDays) && slot.repeatDays.length ? slot.repeatDays : WEEKDAYS;
           for (const dKey of days) {
-            const weekday = WEEKDAYS.indexOf(dKey) + 1; // Capacitor weekday: 1=Sun .. 7=Sat
+            const weekday = WEEKDAYS.indexOf(dKey) + 1;
             if (weekday < 1) continue;
             toSchedule.push({
               id: nextId++,
               title: isTe ? `⏰ సమయం అయింది: ${slot.name}` : `⏰ Slot Time: ${slot.name}`,
-              body: isTe ? `${formatTime12h(slot.startTime)} — ${slot.name} మొదలుపెట్టే సమయం!` : `It's ${formatTime12h(slot.startTime)} — time for ${slot.name}!`,
+              body: isTe
+                ? `${formatTime12h(slot.startTime)} — ${slot.name} మొదలుపెట్టే సమయం!`
+                : `It's ${formatTime12h(slot.startTime)} — time for ${slot.name}!`,
               schedule: { on: { weekday, hour: h, minute: m }, repeats: true, allowWhileIdle: true }
             });
           }
         }
       }
 
-      // Schedule Daily Care Check-Ins (Morning / Afternoon / Evening / Night)
+      // Schedule 7-Day Rotating Daily Care Check-Ins (fresh phrase every day!)
       if (state.notifPrefs.careEnabled) {
-        for (const pKey of ['morning', 'afternoon', 'evening', 'night']) {
-          const cfg = state.notifPrefs.careSlots[pKey];
-          if (!cfg?.enabled || !cfg.time) continue;
-          const [h, m] = cfg.time.split(':').map(Number);
-          const msg = buildCareMessage(pKey);
-          toSchedule.push({
-            id: nextId++,
-            title: msg.title,
-            body: msg.body,
-            schedule: { on: { hour: h, minute: m }, repeats: true, allowWhileIdle: true }
-          });
+        for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+          for (const pKey of ['morning', 'afternoon', 'evening', 'night']) {
+            const cfg = state.notifPrefs.careSlots[pKey];
+            if (!cfg?.enabled || !cfg.time) continue;
+            const [h, m] = cfg.time.split(':').map(Number);
+            const target = new Date(
+              now.getFullYear(),
+              now.getMonth(),
+              now.getDate() + dayOffset,
+              h,
+              m,
+              0,
+              0
+            );
+            if (target.getTime() <= now.getTime() + 15000) continue;
+            const msg = buildCareMessage(pKey);
+            toSchedule.push({
+              id: nextId++,
+              title: msg.title,
+              body: msg.body,
+              schedule: { at: target, allowWhileIdle: true }
+            });
+          }
         }
       }
 
@@ -857,8 +1070,8 @@
     const todayKey = WEEKDAYS[now.getDay()];
     const curHHMM = toHHMM(now);
 
-    // 1) STANDALONE ALARMS — Ring automatically at exact time!
-    for (const alarm of state.alarms) {
+    // 1) STANDALONE ALARMS — Handled natively by JonathanAlarmPlugin on Android
+    if (!getNativeAlarmPlugin()) for (const alarm of state.alarms) {
       if (!alarm.enabled || alarm.time !== curHHMM) continue;
       const isOneTime = !Array.isArray(alarm.repeatDays) || alarm.repeatDays.length === 0;
       if (!isOneTime && !alarm.repeatDays.includes(todayKey)) continue;
@@ -1133,10 +1346,27 @@
       ${nextBanner}
       ${listHtml}
 
+      ${
+        !fullScreenPermGranted
+          ? `<section class="card" style="margin-top:14px;border-color:#93c5fd;background:var(--accent-soft);">
+               <div style="font-weight:700;color:var(--primary);margin-bottom:4px;">🔓 Allow Lock-Screen Wake Permission</div>
+               <p class="muted" style="font-size:0.82rem;margin-bottom:10px;">
+                 Android 14+ requires one toggle so Jonathan can turn on your screen and ring full-screen automatically when locked.
+               </p>
+               <button type="button" id="btn-enable-fullscreen-alarm" class="btn btn-primary" style="width:100%;">
+                 ⚙️ Enable Full-Screen Alarm Permission
+               </button>
+             </section>`
+          : ''
+      }
+
       <section class="card" style="margin-top:14px;padding:13px 15px;">
-        <div style="font-size:0.8rem;color:var(--text-muted);line-height:1.5;">
-          <strong>Tip:</strong> In the web version, alarms ring automatically at the exact time while Jonathan is open. When we wrap Jonathan into the native <strong>Android APK</strong> (Phase 3), these same alarms will wake your lock screen automatically even when the app is closed!
+        <div style="font-size:0.8rem;color:var(--text-muted);line-height:1.5;margin-bottom:10px;">
+          <strong>Native Alarm Engine (v3.3):</strong> Alarms use Android's exact AlarmClock service with loud looping alarm audio &amp; lock-screen wake—even when Jonathan is closed.
         </div>
+        <button type="button" id="btn-test-native-alarm-10s" class="btn btn-soft" style="width:100%;">
+          ⚡ Test Real Lock-Screen Ring in 10 Seconds
+        </button>
       </section>
     `;
   }
@@ -1221,6 +1451,7 @@
             });
           }
           writeAlarms(state.alarms);
+          syncNativeSchedules(ctx);
           state.mode = 'list';
           state.editingId = null;
           state.formDraft = null;
@@ -1239,12 +1470,20 @@
     };
     container.querySelector('#btn-st-alarm-new')?.addEventListener('click', openNew);
     container.querySelector('#btn-st-alarm-empty-new')?.addEventListener('click', openNew);
+    container.querySelector('#btn-test-native-alarm-10s')?.addEventListener('click', () => scheduleTestRingIn10Seconds(ctx));
+    container.querySelector('#btn-enable-fullscreen-alarm')?.addEventListener('click', async () => {
+      const p = getNativeAlarmPlugin();
+      if (p?.openFullScreenPermissionSettings) {
+        try { await p.openFullScreenPermissionSettings(); } catch (_) {}
+      }
+    });
 
     container.querySelectorAll('[data-st-alarm-toggle]').forEach((inp) => {
       inp.addEventListener('change', () => {
         const id = inp.dataset.stAlarmToggle;
         state.alarms = state.alarms.map((a) => (a.id === id ? { ...a, enabled: inp.checked } : a));
         writeAlarms(state.alarms);
+        syncNativeSchedules(ctx);
         ctx.rerender();
         ctx.showToast(inp.checked ? 'Alarm turned ON' : 'Alarm turned OFF');
       });
@@ -1259,7 +1498,8 @@
               slotName: a.label || 'Alarm',
               challenge: a.challenge || 'math',
               difficulty: a.difficulty || 'medium',
-              ringtoneMediaId: a.ringtoneMediaId || ''
+              ringtoneMediaId: a.ringtoneMediaId || '',
+              isTest: true
             },
             ctx
           );
@@ -1298,6 +1538,7 @@
         const id = btn.dataset.stAlarmConfirmDel;
         state.alarms = state.alarms.filter((a) => a.id !== id);
         writeAlarms(state.alarms);
+        syncNativeSchedules(ctx);
         state.confirmDeleteId = null;
         ctx.rerender();
         ctx.showToast('Alarm deleted.');
@@ -1469,6 +1710,7 @@
       state.alarms = readAlarms();
       state.notifPrefs = readNotifPrefs();
       startSchedulerLoop();
+      wireNativeAlarmListeners(ctx);
       syncNativeSchedules(ctx);
     },
 
@@ -1480,6 +1722,8 @@
     bindAlarmsTab,
     renderNotificationSettingsCard,
     bindNotificationSettingsCard,
-    syncNativeSchedules
+    syncNativeSchedules,
+    stopNativeRinging,
+    snoozeAlarm
   };
 })();
